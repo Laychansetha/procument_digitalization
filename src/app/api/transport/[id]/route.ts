@@ -6,6 +6,7 @@ import { processAndSaveImage } from '@/lib/image-upload-server';
 import { logAudit } from '@/lib/audit';
 import { getWarehouseId } from '@/lib/warehouse-config';
 import { getSessionOrHeaderUser } from '@/lib/sync-auth';
+import { getRegeneratedTransportBaseId, validatePlateNumber } from '@/lib/transport-id';
 
 export async function PUT(
   request: Request,
@@ -61,6 +62,13 @@ export async function PUT(
       return NextResponse.json({ error: 'Driver name and plate number are required.' }, { status: 400 });
     }
 
+    const plateCheck = validatePlateNumber(plateNumber);
+    if (!plateCheck.valid) {
+      return NextResponse.json({ error: plateCheck.error }, { status: 400 });
+    }
+    const cleanPlateNumber = plateCheck.normalized;
+    const cleanDriverName = String(driverName).trim();
+
     if (!selectedPurchaseIds || !Array.isArray(selectedPurchaseIds) || selectedPurchaseIds.length === 0) {
       return NextResponse.json({ error: 'Please select at least one purchase record to assign to this truck.' }, { status: 400 });
     }
@@ -86,104 +94,145 @@ export async function PUT(
     const savedTruckPhoto = truckPhotoUrl !== undefined ? await processAndSaveImage(truckPhotoUrl, 'truck_loading') : existing.truckPhotoUrl;
     const savedDriverSig = driverSignature !== undefined ? await processAndSaveImage(driverSignature, 'sig_driver') : existing.driverSignature;
 
-    // 1. Unlink purchases that were removed from this truck
-    await db.purchaseRecord.updateMany({
-      where: {
-        transportRecordId: id,
-        id: { notIn: selectedPurchaseIds },
-      },
-      data: {
-        transportRecordId: null,
-        status: 'PENDING',
-      },
-    });
+    // Determine whether Transport ID must be regenerated to match the updated plate number
+    const { baseId, needsRename } = getRegeneratedTransportBaseId(
+      id,
+      cleanPlateNumber,
+      existing.createdAt || existing.date
+    );
 
-    // 2. Link newly assigned purchases and mark as IN_TRANSIT
-    await db.purchaseRecord.updateMany({
-      where: {
-        id: { in: selectedPurchaseIds },
-      },
-      data: {
-        transportRecordId: id,
-        status: 'IN_TRANSIT',
-      },
-    });
+    const updated = await db.$transaction(async (tx) => {
+      let targetId = id;
+      if (needsRename) {
+        let candidate = baseId;
+        let counter = 2;
+        while (candidate !== id && (await tx.transportRecord.findUnique({ where: { id: candidate } }))) {
+          candidate = `${baseId}_${counter}`;
+          counter++;
+        }
+        targetId = candidate;
+      }
 
-    // 3. Clear and recreate TransportLots
-    await db.transportLot.deleteMany({
-      where: { transportId: id },
-    });
-
-    const updated = await db.transportRecord.update({
-      where: { id },
-      data: {
-        driverName,
-        plateNumber,
-        mobileNumber: mobileNumber !== undefined ? mobileNumber : existing.mobileNumber,
-        fieldStaffName: fieldStaffName !== undefined ? fieldStaffName.trim() : existing.fieldStaffName,
-        truckCleaned: truckCleaned !== undefined ? Boolean(truckCleaned) : existing.truckCleaned,
-        truckPhotoUrl: savedTruckPhoto || truckPhotoUrl || existing.truckPhotoUrl,
-        driverSignature: savedDriverSig || driverSignature || existing.driverSignature,
-        loadingLocation: loadingLocation || existing.loadingLocation,
-        destinationWarehouse: destinationWarehouse ? getWarehouseId(destinationWarehouse) : existing.destinationWarehouse,
-        notes: notes !== undefined ? notes : existing.notes,
-        totalSacks,
-        totalFieldWeight,
-        status: 'EN_ROUTE',
-        lots: {
-          create: purchasesToAssign.map((p) => ({
-            variety: p.items?.[0]?.variety || 'Red Jasmine',
-            familyCode: p.familyCode,
-            farmerName: p.farmerName,
-            village: p.village,
-            sacks: p.items?.[0]?.sacks || 0,
-            weight: p.totalWeight,
-            purchaseRecordId: p.id,
-          })),
+      // 1. Unlink purchases that were removed from this truck
+      await tx.purchaseRecord.updateMany({
+        where: {
+          transportRecordId: id,
+          id: { notIn: selectedPurchaseIds },
         },
-      },
-      include: {
-        purchases: {
-          include: {
-            items: true,
-          },
-        },
-        lots: true,
-        intake: true,
-      },
-    });
-
-    // If an existing WarehouseIntake existed, update it with new field weights and reset inventory status so it seamlessly continues to Warehouse and Inventory
-    if (existing.intake) {
-      const netWeight = existing.intake.warehouseNetWeight || 0;
-      const diffKg = Number((netWeight - totalFieldWeight).toFixed(2));
-      const diffPercent = totalFieldWeight > 0 ? Number(((diffKg / totalFieldWeight) * 100).toFixed(2)) : 0;
-
-      await db.warehouseIntake.update({
-        where: { id: existing.intake.id },
         data: {
-          status: 'RECEIVED',
-          inventoryStatus: 'WAITING_FOR_INVENTORY',
-          weightDiffKg: diffKg,
-          weightDiffPercent: diffPercent,
+          transportRecordId: null,
+          status: 'PENDING',
         },
       });
-    }
 
-    // Resolve any active rejection logs for this transport record or intake
-    await db.rejectionLog.updateMany({
-      where: {
-        OR: [
-          { entityType: 'TransportRecord', entityId: id },
-          ...(existing.intake ? [{ entityType: 'WarehouseIntake', entityId: existing.intake.id }] : []),
-        ],
-        status: 'REJECTED',
-      },
-      data: {
-        status: 'RESOLVED',
-        resolvedAt: new Date(),
-        resolvedByName: authUser.name || authUser.email || 'Field Staff',
-      },
+      // 2. Clear existing TransportLots before potential PK rename
+      await tx.transportLot.deleteMany({
+        where: { transportId: id },
+      });
+
+      // 3. Atomically rename TransportRecord.id when plate number changed
+      // PostgreSQL ON UPDATE CASCADE automatically updates PurchaseRecord.transportRecordId,
+      // TransportLot.transportId, and WarehouseIntake.transportId.
+      if (targetId !== id) {
+        await tx.$executeRaw`UPDATE "TransportRecord" SET "id" = ${targetId} WHERE "id" = ${id}`;
+
+        // Keep non-FK rejection logs attached to the updated Transport ID
+        await tx.rejectionLog.updateMany({
+          where: {
+            entityType: 'TransportRecord',
+            entityId: id,
+          },
+          data: {
+            entityId: targetId,
+          },
+        });
+      }
+
+      // 4. Link newly assigned purchases and mark as IN_TRANSIT
+      await tx.purchaseRecord.updateMany({
+        where: {
+          id: { in: selectedPurchaseIds },
+        },
+        data: {
+          transportRecordId: targetId,
+          status: 'IN_TRANSIT',
+        },
+      });
+
+      // 5. Update TransportRecord details and recreate TransportLots
+      const updatedRecord = await tx.transportRecord.update({
+        where: { id: targetId },
+        data: {
+          driverName: cleanDriverName,
+          plateNumber: cleanPlateNumber,
+          mobileNumber: mobileNumber !== undefined ? mobileNumber : existing.mobileNumber,
+          fieldStaffName: fieldStaffName !== undefined ? fieldStaffName.trim() : existing.fieldStaffName,
+          truckCleaned: truckCleaned !== undefined ? Boolean(truckCleaned) : existing.truckCleaned,
+          truckPhotoUrl: savedTruckPhoto || truckPhotoUrl || existing.truckPhotoUrl,
+          driverSignature: savedDriverSig || driverSignature || existing.driverSignature,
+          loadingLocation: loadingLocation || existing.loadingLocation,
+          destinationWarehouse: destinationWarehouse ? getWarehouseId(destinationWarehouse) : existing.destinationWarehouse,
+          notes: notes !== undefined ? notes : existing.notes,
+          totalSacks,
+          totalFieldWeight,
+          status: 'EN_ROUTE',
+          lots: {
+            create: purchasesToAssign.map((p) => ({
+              variety: p.items?.[0]?.variety || 'Red Jasmine',
+              familyCode: p.familyCode,
+              farmerName: p.farmerName,
+              village: p.village,
+              sacks: p.items?.[0]?.sacks || 0,
+              weight: p.totalWeight,
+              purchaseRecordId: p.id,
+            })),
+          },
+        },
+        include: {
+          purchases: {
+            include: {
+              items: true,
+            },
+          },
+          lots: true,
+          intake: true,
+        },
+      });
+
+      // 6. If an existing WarehouseIntake existed, update it with new field weights and reset inventory status
+      if (existing.intake) {
+        const netWeight = existing.intake.warehouseNetWeight || 0;
+        const diffKg = Number((netWeight - totalFieldWeight).toFixed(2));
+        const diffPercent = totalFieldWeight > 0 ? Number(((diffKg / totalFieldWeight) * 100).toFixed(2)) : 0;
+
+        await tx.warehouseIntake.update({
+          where: { id: existing.intake.id },
+          data: {
+            status: 'RECEIVED',
+            inventoryStatus: 'WAITING_FOR_INVENTORY',
+            weightDiffKg: diffKg,
+            weightDiffPercent: diffPercent,
+          },
+        });
+      }
+
+      // 7. Resolve any active rejection logs for this transport record or intake
+      await tx.rejectionLog.updateMany({
+        where: {
+          OR: [
+            { entityType: 'TransportRecord', entityId: targetId },
+            ...(existing.intake ? [{ entityType: 'WarehouseIntake', entityId: existing.intake.id }] : []),
+          ],
+          status: 'REJECTED',
+        },
+        data: {
+          status: 'RESOLVED',
+          resolvedAt: new Date(),
+          resolvedByName: authUser.name || authUser.email || 'Field Staff',
+        },
+      });
+
+      return updatedRecord;
     });
 
     // Audit Log
@@ -194,10 +243,12 @@ export async function PUT(
       userRole,
       action: 'UPDATE',
       entityType: 'TransportRecord',
-      entityId: id,
+      entityId: updated.id,
       details: {
-        driverName,
-        plateNumber,
+        ...(updated.id !== id ? { previousTransportId: id, newTransportId: updated.id } : {}),
+        previousPlateNumber: existing.plateNumber,
+        driverName: cleanDriverName,
+        plateNumber: cleanPlateNumber,
         totalSacks,
         totalFieldWeight,
         purchaseCount: purchasesToAssign.length,

@@ -98,6 +98,17 @@ void main() {
       final t2 = IdFormatter.generateUniqueTransportId('3A-4455', existing, dt);
       expect(t2, '3A-4455_281026_2');
     });
+
+    test('validates and normalizes truck plate numbers, blocking village/province suffixes', () {
+      expect(IdFormatter.normalizePlateNumber('3a - 2727'), '3A-2727');
+      expect(IdFormatter.normalizePlateNumber('3a 2727'), '3A-2727');
+      expect(IdFormatter.validatePlateNumber('3A-2727'), isNull);
+      expect(IdFormatter.validatePlateNumber('2AB-1234'), isNull);
+      expect(IdFormatter.validatePlateNumber('3A-12345'), isNull);
+      expect(IdFormatter.validatePlateNumber('3A-5545-KP'), isNotNull);
+      expect(IdFormatter.validatePlateNumber('3A-2727-PREY-VENG'), isNotNull);
+      expect(IdFormatter.validatePlateNumber('3A-2727 PREY VENG'), isNotNull);
+    });
   });
 
   group('ConfigDao warehouse & grade helpers', () {
@@ -739,6 +750,84 @@ void main() {
       final updatedTransports = await AppDatabase.instance.getAllTransports();
       expect(updatedPurchases.first.isSynced, isTrue);
       expect(updatedTransports.first.isSynced, isTrue);
+    });
+
+    test('SyncService updates local Transport ID and linked purchases when server renames Transport ID on plate edit', () async {
+      SharedPreferences.setMockInitialValues({
+        AuthService.keyIsLoggedIn: true,
+        AuthService.keyUserId: 'user_piseth',
+        AuthService.keyUserName: 'piseth',
+        AuthService.keyUserRole: 'FIELD',
+        AuthService.keyAssignedProvinces: 'All',
+      });
+
+      final mockClient = MockClient((request) async {
+        if (request.method == 'PUT' && request.url.path == '/api/transport/3A-2727-PREY-VENG_071226') {
+          return http.Response(
+            jsonEncode({
+              'id': '3A-2727_071226',
+              'plateNumber': '3A-2727',
+              'status': 'EN_ROUTE',
+            }),
+            200,
+          );
+        }
+        return http.Response('[]', 200);
+      });
+
+      await AppDatabase.instance.insertPurchase(
+        PurchaseRecord(
+          id: 'NR043_071226_11',
+          serverRecordId: 'NR043_071226_11',
+          familyCode: 'NR043',
+          farmerName: 'Na Nom',
+          village: 'Narong',
+          variety: 'Phka Rumduol',
+          grade: 'A1',
+          standardPrice: 1750,
+          finalPrice: 1750,
+          sacks: 10,
+          totalWeight: 900,
+          totalPayment: 1575000,
+          netPayment: 1575000,
+          transportRecordId: '3A-2727-PREY-VENG_071226',
+          status: 'IN_TRANSIT',
+          createdAt: DateTime(2026, 12, 7, 11),
+          isSynced: true,
+        ),
+      );
+
+      await AppDatabase.instance.insertTransport(
+        TransportRecord(
+          id: '3A-2727-PREY-VENG_071226',
+          serverRecordId: '3A-2727-PREY-VENG_071226',
+          driverName: 'bong Nanh',
+          plateNumber: '3A-2727',
+          loadingLocation: 'Narong',
+          destinationWarehouse: 'W002',
+          totalSacks: 10,
+          totalFieldWeight: 900,
+          selectedPurchaseIds: const ['NR043_071226_11'],
+          status: 'EN_ROUTE',
+          createdAt: DateTime(2026, 12, 7, 11),
+          isSynced: false,
+        ),
+      );
+
+      final syncService = SyncService(apiService: ApiService(client: mockClient));
+      final res = await syncService.syncAllOfflineRecords();
+
+      expect(res.errorCount, 0);
+      expect(res.syncedCount, 1);
+
+      final transports = await AppDatabase.instance.getAllTransports();
+      expect(transports.length, 1);
+      expect(transports.first.id, '3A-2727_071226');
+      expect(transports.first.serverRecordId, '3A-2727_071226');
+      expect(transports.first.plateNumber, '3A-2727');
+
+      final purchases = await AppDatabase.instance.getAllPurchases();
+      expect(purchases.first.transportRecordId, '3A-2727_071226');
     });
   });
 }

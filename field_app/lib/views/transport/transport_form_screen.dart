@@ -409,7 +409,7 @@ class _TransportFormScreenState extends State<TransportFormScreen> {
 
   Future<void> _saveTransport() async {
     final driver = _driverNameController.text.trim();
-    final plate = _plateNumberController.text.trim().toUpperCase();
+    final plate = IdFormatter.normalizePlateNumber(_plateNumberController.text);
 
     if (driver.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -418,9 +418,10 @@ class _TransportFormScreenState extends State<TransportFormScreen> {
       return;
     }
 
-    if (plate.isEmpty) {
+    final plateError = IdFormatter.validatePlateNumber(plate);
+    if (plateError != null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('⚠️ Truck Plate Number is required!'), backgroundColor: AppTheme.amberGold, duration: Duration(seconds: 3)),
+        SnackBar(content: Text('⚠️ $plateError'), backgroundColor: AppTheme.amberGold, duration: const Duration(seconds: 4)),
       );
       return;
     }
@@ -455,9 +456,27 @@ class _TransportFormScreenState extends State<TransportFormScreen> {
 
       final isEditing = _editingId != null;
       final now = DateTime.now();
-      final recordId = isEditing
-          ? _editingId!
-          : IdFormatter.generateUniqueTransportId(plate, _localHistory, now);
+      final recordCreatedAt = _editingCreatedAt ?? now;
+      String recordId;
+      bool renamedOfflineId = false;
+
+      if (isEditing && _editingServerRecordId == null) {
+        final expectedBase = IdFormatter.generateTransportId(plate, recordCreatedAt);
+        final matchesExisting = _editingId == expectedBase ||
+            (_editingId!.startsWith('${expectedBase}_') &&
+                RegExp(r'^[0-9]+$').hasMatch(_editingId!.substring(expectedBase.length + 1)));
+        if (matchesExisting) {
+          recordId = _editingId!;
+        } else {
+          final others = _localHistory.where((t) => t.id != _editingId).toList();
+          recordId = IdFormatter.generateUniqueTransportId(plate, others, recordCreatedAt);
+          renamedOfflineId = recordId != _editingId;
+        }
+      } else if (isEditing) {
+        recordId = _editingId!;
+      } else {
+        recordId = IdFormatter.generateUniqueTransportId(plate, _localHistory, now);
+      }
 
       final record = TransportRecord(
         id: recordId,
@@ -473,11 +492,15 @@ class _TransportFormScreenState extends State<TransportFormScreen> {
         totalSacks: totalSacks,
         totalFieldWeight: totalFieldWeight,
         selectedPurchaseIds: _selectedPurchases.map((p) => p.id).toList(),
-        createdAt: _editingCreatedAt ?? now,
+        createdAt: recordCreatedAt,
         isSynced: false,
         serverRecordId: _editingServerRecordId,
       );
 
+      if (renamedOfflineId && _editingId != null) {
+        await AppDatabase.instance.unassignPurchasesFromTransport(_editingId!);
+        await AppDatabase.instance.deleteTransport(_editingId!);
+      }
       await AppDatabase.instance.insertTransport(record);
       await AppDatabase.instance.assignPurchasesToTransport(record.id, record.selectedPurchaseIds);
 
@@ -948,8 +971,13 @@ class _TransportFormScreenState extends State<TransportFormScreen> {
                           child: TextFormField(
                             controller: _plateNumberController,
                             textCapitalization: TextCapitalization.characters,
-                            decoration: const InputDecoration(labelText: 'TRUCK PLATE NUMBER *', hintText: 'e.g. 3A-8899'),
-                            validator: (v) => v == null || v.trim().isEmpty ? 'Enter Plate Number' : null,
+                            maxLength: IdFormatter.maxPlateLength,
+                            decoration: const InputDecoration(
+                              labelText: 'TRUCK PLATE NUMBER *',
+                              hintText: 'e.g. 3A-2727 (plate only)',
+                              counterText: '',
+                            ),
+                            validator: (v) => IdFormatter.validatePlateNumber(v ?? ''),
                           ),
                         ),
                         const SizedBox(width: 12),
@@ -973,8 +1001,13 @@ class _TransportFormScreenState extends State<TransportFormScreen> {
                         TextFormField(
                           controller: _plateNumberController,
                           textCapitalization: TextCapitalization.characters,
-                          decoration: const InputDecoration(labelText: 'TRUCK PLATE NUMBER *', hintText: 'e.g. 3A-8899'),
-                          validator: (v) => v == null || v.trim().isEmpty ? 'Enter Plate Number' : null,
+                          maxLength: IdFormatter.maxPlateLength,
+                          decoration: const InputDecoration(
+                            labelText: 'TRUCK PLATE NUMBER *',
+                            hintText: 'e.g. 3A-2727 (plate only)',
+                            counterText: '',
+                          ),
+                          validator: (v) => IdFormatter.validatePlateNumber(v ?? ''),
                         ),
                         const SizedBox(height: 12),
                         TextFormField(

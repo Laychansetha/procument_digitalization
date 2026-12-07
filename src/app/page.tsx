@@ -62,7 +62,7 @@ import PrintFinanceReportModal from '@/components/PrintFinanceReportModal';
 import SpecsDetailsModal from '@/components/SpecsDetailsModal';
 import FarmerProfileDetailsModal from '@/components/FarmerProfileDetailsModal';
 import RejectionModal from '@/components/RejectionModal';
-import { formatTransportId } from '@/lib/transport-id';
+import { formatTransportId, getRegeneratedTransportBaseId, MAX_PLATE_LENGTH, validatePlateNumber } from '@/lib/transport-id';
 import { formatPurchaseId } from '@/lib/purchase-id';
 import { DESTINATION_WAREHOUSES, getWarehouseId, getWarehouseName, getWarehouseDisplay, formatReceivingIdWithDate } from '@/lib/warehouse-config';
 
@@ -1607,14 +1607,20 @@ export default function OperationsDashboard() {
       return;
     }
 
+    const plateCheck = validatePlateNumber(tPlate);
+    if (!plateCheck.valid) {
+      alert(plateCheck.error);
+      return;
+    }
+
     if (selectedPurchasesForTruck.length === 0) {
       alert('Please click "Select / Load Purchase Records for Truck" and select at least one purchase record.');
       return;
     }
 
     const payload = {
-      driverName: tDriver,
-      plateNumber: tPlate,
+      driverName: tDriver.trim(),
+      plateNumber: plateCheck.normalized,
       mobileNumber: tMobile,
       truckCleaned: tCleaned,
       fieldStaffName: tFieldStaffName.trim() || currentUserName,
@@ -4870,9 +4876,10 @@ export default function OperationsDashboard() {
                         <input
                           type="text"
                           required
+                          maxLength={MAX_PLATE_LENGTH}
                           value={tPlate}
                           onChange={(e) => setTPlate(e.target.value)}
-                          placeholder="e.g. 3B-1234"
+                          placeholder="e.g. 3A-2727 (plate only)"
                           className="w-full bg-[#1e293b] border border-slate-700 rounded-lg px-2.5 py-1.5 text-white font-extrabold uppercase"
                         />
                       </div>
@@ -5050,7 +5057,11 @@ export default function OperationsDashboard() {
                     >
                       <Truck className="w-5 h-5" />
                       {editingTransportId
-                        ? `Update Transport Record (${formatTransportId({ id: editingTransportId, plateNumber: tPlate })})`
+                        ? `Update Transport Record (${
+                            validatePlateNumber(tPlate).valid
+                              ? getRegeneratedTransportBaseId(editingTransportId, tPlate).baseId
+                              : formatTransportId({ id: editingTransportId, plateNumber: tPlate })
+                          })`
                         : `Save Transport Record (${selectedPurchasesForTruck.length} Purchases)`}
                     </button>
                   </form>

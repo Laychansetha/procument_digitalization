@@ -3,7 +3,7 @@ import { db } from '@/lib/db';
 import { getResolvedUser, getSessionOrHeaderUser } from '@/lib/sync-auth';
 import { getAllowedVillagesForSession } from '@/lib/province-guard';
 import { processAndSaveImage } from '@/lib/image-upload-server';
-import { generateTransportId } from '@/lib/transport-id';
+import { generateTransportId, validatePlateNumber } from '@/lib/transport-id';
 import { getWarehouseId } from '@/lib/warehouse-config';
 import { logAudit } from '@/lib/audit';
 
@@ -68,6 +68,12 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Driver name and plate number are required.' }, { status: 400 });
     }
 
+    const plateCheck = validatePlateNumber(plateNumber);
+    if (!plateCheck.valid) {
+      return NextResponse.json({ error: plateCheck.error }, { status: 400 });
+    }
+    const cleanPlateNumber = plateCheck.normalized;
+
     if (!selectedPurchaseIds || !Array.isArray(selectedPurchaseIds) || selectedPurchaseIds.length === 0) {
       return NextResponse.json({ error: 'Please select at least one purchase record to assign to this truck.' }, { status: 400 });
     }
@@ -95,7 +101,7 @@ export async function POST(request: Request) {
 
     // Generate Transport ID combining truck plate number and dispatch date in DDMMYY format
     // Example: Truck plate: 3A-8899, Dispatch date: 26 October 2026 -> 3A-8899_261026
-    const baseId = generateTransportId(plateNumber, body.date || new Date());
+    const baseId = generateTransportId(cleanPlateNumber, body.date || new Date());
     let transportId = baseId;
     let counter = 2;
     while (await db.transportRecord.findUnique({ where: { id: transportId } })) {
@@ -108,7 +114,7 @@ export async function POST(request: Request) {
       data: {
         id: transportId,
         driverName: driverName.trim(),
-        plateNumber: plateNumber.toUpperCase().trim(),
+        plateNumber: cleanPlateNumber,
         mobileNumber: mobileNumber || null,
         truckCleaned: truckCleaned ?? true,
         truckPhotoUrl: savedTruckPhoto || truckPhotoUrl || null,

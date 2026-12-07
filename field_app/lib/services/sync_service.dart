@@ -379,11 +379,15 @@ class SyncService {
           if (res.statusCode == 200 || res.statusCode == 201) {
             final data = jsonDecode(res.body);
             final serverTransportId = data['id']?.toString() ?? transport.serverRecordId;
+            final serverPlate = data['plateNumber']?.toString() ?? transport.plateNumber;
+            final newLocalId = (serverTransportId != null && serverTransportId.isNotEmpty)
+                ? serverTransportId
+                : transport.id;
             final updated = TransportRecord(
-              id: transport.id,
+              id: newLocalId,
               serverRecordId: serverTransportId,
               driverName: transport.driverName,
-              plateNumber: transport.plateNumber,
+              plateNumber: serverPlate,
               mobileNumber: transport.mobileNumber,
               truckCleaned: transport.truckCleaned,
               truckPhotoUrl: remotePhotoUrl ?? transport.truckPhotoUrl,
@@ -399,8 +403,12 @@ class SyncService {
               isSynced: true,
               syncError: null,
             );
+            if (newLocalId != transport.id) {
+              await db.unassignPurchasesFromTransport(transport.id);
+              await db.deleteTransport(transport.id);
+            }
             await db.insertTransport(updated);
-            await db.assignPurchasesToTransport(transport.id, resolvedIds);
+            await db.assignPurchasesToTransport(newLocalId, resolvedIds);
             syncedCount++;
           } else {
             errorCount++;
@@ -538,18 +546,43 @@ class SyncService {
                 remoteMap[item['id'].toString()] = Map<String, dynamic>.from(item);
               }
             }
+            final refreshedPurchases = await db.getAllPurchases();
             for (final lt in localTransports.where((t) => t.isSynced)) {
               final lookupId = lt.serverRecordId ?? lt.id;
-              final remote = remoteMap[lookupId];
+              Map<String, dynamic>? remote = remoteMap[lookupId];
+
+              // If the server renamed TransportRecord.id after a plate edit, match via linked purchase
+              if (remote == null) {
+                for (final pid in lt.selectedPurchaseIds) {
+                  final linked = refreshedPurchases.where((p) => p.id == pid || p.serverRecordId == pid);
+                  for (final lp in linked) {
+                    final candidateTid = lp.transportRecordId;
+                    if (candidateTid != null && remoteMap.containsKey(candidateTid)) {
+                      remote = remoteMap[candidateTid];
+                      break;
+                    }
+                  }
+                  if (remote != null) break;
+                }
+              }
+
               if (remote != null) {
+                final remoteId = remote['id']?.toString() ?? lookupId;
                 final remoteStatus = remote['status']?.toString() ?? lt.status;
-                if (remoteStatus != lt.status) {
+                final remotePlate = remote['plateNumber']?.toString() ?? lt.plateNumber;
+                if (remoteId != lt.id ||
+                    remoteId != lt.serverRecordId ||
+                    remoteStatus != lt.status ||
+                    remotePlate != lt.plateNumber) {
+                  if (remoteId != lt.id) {
+                    await db.deleteTransport(lt.id);
+                  }
                   await db.insertTransport(
                     TransportRecord(
-                      id: lt.id,
-                      serverRecordId: lt.serverRecordId ?? lookupId,
+                      id: remoteId,
+                      serverRecordId: remoteId,
                       driverName: lt.driverName,
-                      plateNumber: lt.plateNumber,
+                      plateNumber: remotePlate,
                       mobileNumber: lt.mobileNumber,
                       truckCleaned: lt.truckCleaned,
                       truckPhotoUrl: lt.truckPhotoUrl,

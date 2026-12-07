@@ -57,6 +57,34 @@ class IdFormatter {
     return generatePurchaseId(p.familyCode, p.createdAt);
   }
 
+  static const int maxPlateLength = 10;
+
+  /// Normalizes truck plate number (trim, uppercase, collapse spaces around hyphen)
+  static String normalizePlateNumber(String plateNumber) {
+    final trimmed = plateNumber.trim().toUpperCase();
+    final hyphenCleaned = trimmed.replaceAll(RegExp(r'\s*-\s*'), '-');
+    final singleSpaceMatch = RegExp(r'^([A-Z0-9]{1,4})\s+([0-9]{3,5})$').firstMatch(hyphenCleaned);
+    if (singleSpaceMatch != null) {
+      return '${singleSpaceMatch.group(1)}-${singleSpaceMatch.group(2)}';
+    }
+    return hyphenCleaned;
+  }
+
+  /// Validates truck plate number format; returns null when valid or an error message when invalid
+  static String? validatePlateNumber(String plateNumber) {
+    final normalized = normalizePlateNumber(plateNumber);
+    if (normalized.isEmpty) {
+      return 'Truck plate number is required.';
+    }
+    if (normalized.length > maxPlateLength) {
+      return 'Plate too long (max $maxPlateLength chars). Enter plate only, e.g. 3A-2727.';
+    }
+    if (!RegExp(r'^(?:[A-Z0-9]{1,5}-[A-Z0-9]{1,5}|[A-Z0-9]{3,10})$').hasMatch(normalized)) {
+      return 'Enter plate only (e.g. 3A-2727), without village or province name.';
+    }
+    return null;
+  }
+
   /// Generates Transport ID in `PlateNumber_DDMMYY` format (e.g. `3A-8899_261026`)
   static String generateTransportId(String plateNumber, [DateTime? date]) {
     final d = date ?? DateTime.now();
@@ -64,11 +92,7 @@ class IdFormatter {
     final month = d.month.toString().padLeft(2, '0');
     final year = (d.year % 100).toString().padLeft(2, '0');
 
-    final cleanPlate = plateNumber
-        .trim()
-        .toUpperCase()
-        .replaceAll(RegExp(r'\s*-\s*'), '-')
-        .replaceAll(RegExp(r'\s+'), '-');
+    final cleanPlate = normalizePlateNumber(plateNumber).replaceAll(RegExp(r'\s+'), '-');
 
     return '${cleanPlate.isEmpty ? 'TRUCK' : cleanPlate}_$day$month$year';
   }
