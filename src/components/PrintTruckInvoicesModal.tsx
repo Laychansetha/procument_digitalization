@@ -22,8 +22,9 @@ export default function PrintTruckInvoicesModal({
   truckData,
   lang = 'en',
 }: PrintTruckInvoicesModalProps) {
-  // Blank lines by default for physical wet-ink signing (GDT audit)
+  // Blank lines by default for physical wet-ink signing
   const [includeDigitalSignatures, setIncludeDigitalSignatures] = useState(false);
+  const [isPreparingPrint, setIsPreparingPrint] = useState(false);
   const originalTitleRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -56,8 +57,52 @@ export default function PrintTruckInvoicesModal({
   const purchases: any[] = truckData.purchases || [];
   const transportIdFormatted = formatTransportId(transport);
 
-  const handlePrintAll = () => {
-    if (purchases.length === 0) return;
+  const signedInvoicesCount = purchases.filter((p) =>
+    Boolean(formatImageSrc(p.signatureFarmer) || formatImageSrc(p.signatureStaff))
+  ).length;
+
+  const preloadImage = (src: string) =>
+    new Promise<void>((resolve) => {
+      const img = new Image();
+      const done = () => resolve();
+      const timer = setTimeout(done, 4000);
+      img.onload = () => {
+        clearTimeout(timer);
+        if (typeof img.decode === 'function') {
+          img.decode().then(done).catch(done);
+        } else {
+          done();
+        }
+      };
+      img.onerror = () => {
+        clearTimeout(timer);
+        done();
+      };
+      img.src = src;
+    });
+
+  const handlePrintAll = async () => {
+    if (purchases.length === 0 || isPreparingPrint) return;
+
+    if (includeDigitalSignatures) {
+      const sigUrls = Array.from(
+        new Set(
+          purchases.flatMap((p) => [
+            formatImageSrc(p.signatureFarmer),
+            formatImageSrc(p.signatureStaff),
+          ]).filter(Boolean)
+        )
+      );
+      if (sigUrls.length > 0) {
+        setIsPreparingPrint(true);
+        try {
+          await Promise.all(sigUrls.map((url) => preloadImage(url)));
+          await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+        } finally {
+          setIsPreparingPrint(false);
+        }
+      }
+    }
 
     const safeTrId = transportIdFormatted.replace(/[^a-zA-Z0-9-]/g, '_');
     const dateStr = new Date().toISOString().split('T')[0];
@@ -191,7 +236,13 @@ export default function PrintTruckInvoicesModal({
               <p className="font-bold text-slate-800 text-xs mb-2">{t.farmerSignature}</p>
               <div className="w-full h-20 flex items-end justify-center">
                 {farmerSigSrc ? (
-                  <img src={farmerSigSrc} alt="Farmer Signature" className="h-full object-contain mx-auto" />
+                  <img
+                    src={farmerSigSrc}
+                    alt="Farmer Signature"
+                    loading="eager"
+                    decoding="sync"
+                    className="h-full object-contain mx-auto"
+                  />
                 ) : null}
               </div>
               <div className="w-full border-b border-slate-400 my-1" />
@@ -203,7 +254,13 @@ export default function PrintTruckInvoicesModal({
               <p className="font-bold text-slate-800 text-xs mb-2">{t.staffSignature}</p>
               <div className="w-full h-20 flex items-end justify-center">
                 {staffSigSrc ? (
-                  <img src={staffSigSrc} alt="Staff Signature" className="h-full object-contain mx-auto" />
+                  <img
+                    src={staffSigSrc}
+                    alt="Staff Signature"
+                    loading="eager"
+                    decoding="sync"
+                    className="h-full object-contain mx-auto"
+                  />
                 ) : null}
               </div>
               <div className="w-full border-b border-slate-400 my-1" />
@@ -407,7 +464,7 @@ export default function PrintTruckInvoicesModal({
                   </span>
                 </h3>
                 <p className="text-[11px] text-slate-500">
-                  1 invoice per A4 page · Use &ldquo;Save as PDF&rdquo; or print directly for GDT audit hard copies.
+                  1 invoice per A4 page · Use Save as PDF
                 </p>
               </div>
             </div>
@@ -419,7 +476,6 @@ export default function PrintTruckInvoicesModal({
                     ? 'bg-sky-50 border-sky-300 text-sky-900'
                     : 'bg-slate-50 border-slate-300 text-slate-700 hover:bg-slate-100'
                 }`}
-                title="Unchecked leaves blank lines for physical ink signatures (GDT audit). Check to include stored digital signatures."
               >
                 <input
                   type="checkbox"
@@ -429,15 +485,20 @@ export default function PrintTruckInvoicesModal({
                 />
                 <PenLine className="w-3.5 h-3.5" />
                 <span>Include Digital Signatures</span>
+                <span className="text-[10px] font-mono text-slate-500">
+                  ({signedInvoicesCount}/{purchases.length} signed)
+                </span>
               </label>
 
               <button
                 onClick={handlePrintAll}
-                disabled={purchases.length === 0}
+                disabled={purchases.length === 0 || isPreparingPrint}
                 className="bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white px-4 py-2 rounded-xl font-extrabold text-xs flex items-center gap-2 shadow-md transition-colors"
               >
                 <Printer className="w-4 h-4" />
-                <span>Print / Save All ({purchases.length}) PDF</span>
+                <span>
+                  {isPreparingPrint ? 'Preparing PDF...' : `Print / Save All (${purchases.length}) PDF`}
+                </span>
               </button>
 
               <button

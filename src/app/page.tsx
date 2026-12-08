@@ -3032,10 +3032,6 @@ export default function OperationsDashboard() {
               ? currentUserName
               : selectedFinanceTruckForDetails?.transport?.paidByStaffName || 'chanvoleak'
           }
-          onPrintAllInvoices={(td) => {
-            setSelectedFinanceTruckForPrint(null);
-            setSelectedFinanceTruckForInvoices(td);
-          }}
         />
 
         <PrintFinanceReportModal
@@ -6566,7 +6562,7 @@ export default function OperationsDashboard() {
                                   setSelectedFinanceTruckForInvoices(truckData);
                                 }}
                                 className="p-1.5 bg-teal-500/10 hover:bg-teal-500/20 text-teal-400 rounded-lg transition-colors inline-flex items-center justify-center"
-                                title="Print / Save All Truck Purchase Invoices (PDF for GDT Audit)"
+                                title="Print / Save All Truck Purchase Invoices (PDF)"
                               >
                                 <FileStack className="w-[18px] h-[18px]" />
                               </button>
