@@ -4,6 +4,7 @@ import { getResolvedUser, getSessionOrHeaderUser } from '@/lib/sync-auth';
 import { getAllowedVillagesForSession, isVillageAuthorized } from '@/lib/province-guard';
 import { getPricingRegionForProvince, PRICING_REGION_1 } from '@/lib/pricing-region';
 import { logAudit } from '@/lib/audit';
+import { rejectIfObserver } from '@/lib/observer-guard';
 
 export async function GET(request: Request) {
   try {
@@ -32,6 +33,8 @@ export async function POST(request: Request) {
   try {
     const authUser = await getSessionOrHeaderUser(request);
     const { userId, userName, userRole } = await getResolvedUser(request);
+    const observerBlock = rejectIfObserver(authUser?.role ?? userRole);
+    if (observerBlock) return observerBlock;
 
     const body = await request.json();
     const {

@@ -28,7 +28,7 @@ export async function getAllowedVillagesForSession(
   if (!sessionUser) return null;
 
   const role = sessionUser.role;
-  // Non-FIELD roles (ADMIN, WAREHOUSE, INVENTORY, FINANCE) have full cross-regional access
+  // Non-FIELD roles (ADMIN, OBSERVER, WAREHOUSE, INVENTORY, FINANCE) have full cross-regional access
   if (role !== 'FIELD') {
     return null;
   }

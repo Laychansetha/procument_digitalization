@@ -9,6 +9,7 @@ export default function AdminConfigPage() {
   const { data: session, status } = useSession();
   const router = useRouter();
   const userRole = (session?.user as { role?: string })?.role;
+  const isObserver = userRole === 'OBSERVER';
 
   const [activeTab, setActiveTab] = useState<'master' | 'locations' | 'banks' | 'system' | 'users'>('master');
   const [loading, setLoading] = useState(true);
@@ -517,7 +518,7 @@ export default function AdminConfigPage() {
     );
   }
 
-  if (userRole !== 'ADMIN') {
+  if (userRole !== 'ADMIN' && userRole !== 'OBSERVER') {
     return (
       <div style={{ padding: '40px 20px', backgroundColor: '#0F172A', color: '#FFF', minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
         <div style={{ padding: '32px', backgroundColor: '#1E293B', border: '1px solid #EF4444', borderRadius: '16px', maxWidth: '450px', textAlign: 'center' }}>
@@ -543,7 +544,9 @@ export default function AdminConfigPage() {
         {/* Header Title */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px' }}>
           <div>
-            <h1 style={{ fontSize: '24px', fontWeight: 'bold', color: '#F59E0B', margin: 0 }}>⚙️ Administration & Master Configuration</h1>
+            <h1 style={{ fontSize: '24px', fontWeight: 'bold', color: '#F59E0B', margin: 0 }}>
+              ⚙️ Administration & Master Configuration {isObserver ? '(Read-Only Observer)' : ''}
+            </h1>
             <p style={{ fontSize: '13px', color: '#94A3B8', marginTop: '4px' }}>
               Central administration panel for purchasing prices, user accounts, province assignments, locations, banking options, and villages.
             </p>
@@ -613,16 +616,19 @@ export default function AdminConfigPage() {
                           type="number"
                           step="0.01"
                           value={seedInterestRate}
+                          disabled={isObserver}
                           onChange={(e) => setSeedInterestRate(parseFloat(e.target.value) || 1.10)}
                           style={{ width: '100%', padding: '8px 12px', backgroundColor: '#1E293B', border: '1px solid #334155', color: '#FFF', borderRadius: '6px', fontSize: '14px', fontWeight: 'bold' }}
                         />
-                        <button
-                          onClick={() => handleSaveSetting('seedInterestRate', seedInterestRate)}
-                          disabled={saving}
-                          style={{ padding: '8px 16px', backgroundColor: '#10B981', color: '#0F172A', border: 'none', borderRadius: '6px', fontWeight: 'bold', cursor: 'pointer' }}
-                        >
-                          Save
-                        </button>
+                        {!isObserver && (
+                          <button
+                            onClick={() => handleSaveSetting('seedInterestRate', seedInterestRate)}
+                            disabled={saving}
+                            style={{ padding: '8px 16px', backgroundColor: '#10B981', color: '#0F172A', border: 'none', borderRadius: '6px', fontWeight: 'bold', cursor: 'pointer' }}
+                          >
+                            Save
+                          </button>
+                        )}
                       </div>
                       <p style={{ fontSize: '11px', color: '#64748B', marginTop: '6px' }}>Current: 1.10 = 10% Interest charged on seed repayment.</p>
                     </div>
@@ -634,16 +640,19 @@ export default function AdminConfigPage() {
                           type="number"
                           step="0.1"
                           value={scaleTolerancePercent}
+                          disabled={isObserver}
                           onChange={(e) => setScaleTolerancePercent(parseFloat(e.target.value) || 1.5)}
                           style={{ width: '100%', padding: '8px 12px', backgroundColor: '#1E293B', border: '1px solid #334155', color: '#FFF', borderRadius: '6px', fontSize: '14px', fontWeight: 'bold' }}
                         />
-                        <button
-                          onClick={() => handleSaveSetting('scaleTolerancePercent', scaleTolerancePercent)}
-                          disabled={saving}
-                          style={{ padding: '8px 16px', backgroundColor: '#10B981', color: '#0F172A', border: 'none', borderRadius: '6px', fontWeight: 'bold', cursor: 'pointer' }}
-                        >
-                          Save
-                        </button>
+                        {!isObserver && (
+                          <button
+                            onClick={() => handleSaveSetting('scaleTolerancePercent', scaleTolerancePercent)}
+                            disabled={saving}
+                            style={{ padding: '8px 16px', backgroundColor: '#10B981', color: '#0F172A', border: 'none', borderRadius: '6px', fontWeight: 'bold', cursor: 'pointer' }}
+                          >
+                            Save
+                          </button>
+                        )}
                       </div>
                       <p style={{ fontSize: '11px', color: '#64748B', marginTop: '6px' }}>Current: 1.5% max weight difference between field total and mill intake.</p>
                     </div>
@@ -654,12 +663,14 @@ export default function AdminConfigPage() {
                 <div style={{ padding: '20px', backgroundColor: '#1E293B', borderRadius: '12px', border: '1px solid #334155' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
                     <h3 style={{ fontSize: '16px', fontWeight: 'bold', color: '#F59E0B', margin: 0 }}>🌾 Master Paddy Varieties & Quality Price Specifications</h3>
-                    <button
-                      onClick={() => handleOpenSpecModal()}
-                      style={{ padding: '8px 14px', backgroundColor: '#F59E0B', color: '#0F172A', border: 'none', borderRadius: '6px', fontWeight: 'bold', fontSize: '12px', cursor: 'pointer' }}
-                    >
-                      + Add New Price Spec
-                    </button>
+                    {!isObserver && (
+                      <button
+                        onClick={() => handleOpenSpecModal()}
+                        style={{ padding: '8px 14px', backgroundColor: '#F59E0B', color: '#0F172A', border: 'none', borderRadius: '6px', fontWeight: 'bold', fontSize: '12px', cursor: 'pointer' }}
+                      >
+                        + Add New Price Spec
+                      </button>
+                    )}
                   </div>
 
                   <div style={{ overflowX: 'auto' }}>
@@ -673,7 +684,7 @@ export default function AdminConfigPage() {
                           <th style={{ padding: '10px' }}>Max Moisture %</th>
                           <th style={{ padding: '10px' }}>Max Foreign Matter %</th>
                           <th style={{ padding: '10px' }}>Status</th>
-                          <th style={{ padding: '10px', textAlign: 'right' }}>Actions</th>
+                          {!isObserver && <th style={{ padding: '10px', textAlign: 'right' }}>Actions</th>}
                         </tr>
                       </thead>
                       <tbody>
@@ -686,10 +697,12 @@ export default function AdminConfigPage() {
                             <td style={{ padding: '10px' }}>{spec.maxMoisture}%</td>
                             <td style={{ padding: '10px' }}>{spec.maxForeignMatter}%</td>
                             <td style={{ padding: '10px' }}><span style={{ color: spec.status === 'ACTIVE' ? '#34D399' : '#F87171', fontWeight: 'bold' }}>{spec.status}</span></td>
-                            <td style={{ padding: '10px', textAlign: 'right' }}>
-                              <button onClick={() => handleOpenSpecModal(spec)} style={{ padding: '4px 10px', backgroundColor: '#334155', color: '#38BDF8', border: 'none', borderRadius: '4px', cursor: 'pointer', marginRight: '6px' }}>Edit</button>
-                              <button onClick={() => handleDeleteSpec(spec)} style={{ padding: '4px 10px', backgroundColor: '#7F1D1D', color: '#F87171', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>Delete</button>
-                            </td>
+                            {!isObserver && (
+                              <td style={{ padding: '10px', textAlign: 'right' }}>
+                                <button onClick={() => handleOpenSpecModal(spec)} style={{ padding: '4px 10px', backgroundColor: '#334155', color: '#38BDF8', border: 'none', borderRadius: '4px', cursor: 'pointer', marginRight: '6px' }}>Edit</button>
+                                <button onClick={() => handleDeleteSpec(spec)} style={{ padding: '4px 10px', backgroundColor: '#7F1D1D', color: '#F87171', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>Delete</button>
+                              </td>
+                            )}
                           </tr>
                         ))}
                       </tbody>
@@ -704,12 +717,14 @@ export default function AdminConfigPage() {
               <div style={{ padding: '20px', backgroundColor: '#1E293B', borderRadius: '12px', border: '1px solid #334155' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
                   <h3 style={{ fontSize: '16px', fontWeight: 'bold', color: '#38BDF8', margin: 0 }}>📍 Buying Stations & Destination Warehouses</h3>
-                  <button
-                    onClick={() => handleOpenLocModal()}
-                    style={{ padding: '8px 14px', backgroundColor: '#38BDF8', color: '#0F172A', border: 'none', borderRadius: '6px', fontWeight: 'bold', fontSize: '12px', cursor: 'pointer' }}
-                  >
-                    + Add New Location
-                  </button>
+                  {!isObserver && (
+                    <button
+                      onClick={() => handleOpenLocModal()}
+                      style={{ padding: '8px 14px', backgroundColor: '#38BDF8', color: '#0F172A', border: 'none', borderRadius: '6px', fontWeight: 'bold', fontSize: '12px', cursor: 'pointer' }}
+                    >
+                      + Add New Location
+                    </button>
+                  )}
                 </div>
 
                 <div style={{ overflowX: 'auto' }}>
@@ -720,7 +735,7 @@ export default function AdminConfigPage() {
                         <th style={{ padding: '10px' }}>Type</th>
                         <th style={{ padding: '10px' }}>Code</th>
                         <th style={{ padding: '10px' }}>Status</th>
-                        <th style={{ padding: '10px', textAlign: 'right' }}>Actions</th>
+                        {!isObserver && <th style={{ padding: '10px', textAlign: 'right' }}>Actions</th>}
                       </tr>
                     </thead>
                     <tbody>
@@ -734,10 +749,12 @@ export default function AdminConfigPage() {
                           </td>
                           <td style={{ padding: '10px', color: '#94A3B8' }}>{loc.code || '—'}</td>
                           <td style={{ padding: '10px' }}><span style={{ color: loc.status === 'ACTIVE' ? '#34D399' : '#F87171', fontWeight: 'bold' }}>{loc.status}</span></td>
-                          <td style={{ padding: '10px', textAlign: 'right' }}>
-                            <button onClick={() => handleOpenLocModal(loc)} style={{ padding: '4px 10px', backgroundColor: '#334155', color: '#38BDF8', border: 'none', borderRadius: '4px', cursor: 'pointer', marginRight: '6px' }}>Edit</button>
-                            <button onClick={() => handleDeleteLoc(loc)} style={{ padding: '4px 10px', backgroundColor: '#7F1D1D', color: '#F87171', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>Delete</button>
-                          </td>
+                          {!isObserver && (
+                            <td style={{ padding: '10px', textAlign: 'right' }}>
+                              <button onClick={() => handleOpenLocModal(loc)} style={{ padding: '4px 10px', backgroundColor: '#334155', color: '#38BDF8', border: 'none', borderRadius: '4px', cursor: 'pointer', marginRight: '6px' }}>Edit</button>
+                              <button onClick={() => handleDeleteLoc(loc)} style={{ padding: '4px 10px', backgroundColor: '#7F1D1D', color: '#F87171', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>Delete</button>
+                            </td>
+                          )}
                         </tr>
                       ))}
                     </tbody>
@@ -753,12 +770,14 @@ export default function AdminConfigPage() {
                 <div style={{ padding: '20px', backgroundColor: '#1E293B', borderRadius: '12px', border: '1px solid #334155' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
                     <h3 style={{ fontSize: '16px', fontWeight: 'bold', color: '#10B981', margin: 0 }}>🏡 Registered Target Villages</h3>
-                    <button
-                      onClick={() => handleOpenVillageModal()}
-                      style={{ padding: '6px 12px', backgroundColor: '#10B981', color: '#0F172A', border: 'none', borderRadius: '6px', fontWeight: 'bold', fontSize: '11px', cursor: 'pointer' }}
-                    >
-                      + Add Village
-                    </button>
+                    {!isObserver && (
+                      <button
+                        onClick={() => handleOpenVillageModal()}
+                        style={{ padding: '6px 12px', backgroundColor: '#10B981', color: '#0F172A', border: 'none', borderRadius: '6px', fontWeight: 'bold', fontSize: '11px', cursor: 'pointer' }}
+                      >
+                        + Add Village
+                      </button>
+                    )}
                   </div>
 
                   <div style={{ overflowY: 'auto', maxHeight: '400px' }}>
@@ -767,7 +786,7 @@ export default function AdminConfigPage() {
                         <tr style={{ backgroundColor: '#0F172A', color: '#94A3B8', borderBottom: '1px solid #334155' }}>
                           <th style={{ padding: '8px', textAlign: 'left' }}>Village Name</th>
                           <th style={{ padding: '8px', textAlign: 'left' }}>Province</th>
-                          <th style={{ padding: '8px', textAlign: 'right' }}>Actions</th>
+                          {!isObserver && <th style={{ padding: '8px', textAlign: 'right' }}>Actions</th>}
                         </tr>
                       </thead>
                       <tbody>
@@ -775,10 +794,12 @@ export default function AdminConfigPage() {
                           <tr key={v.id} style={{ borderBottom: '1px solid #334155' }}>
                             <td style={{ padding: '8px', color: '#FFF', fontWeight: 'bold' }}>{v.name}</td>
                             <td style={{ padding: '8px', color: '#38BDF8' }}>{v.province || 'Preah Vihear'}</td>
-                            <td style={{ padding: '8px', textAlign: 'right' }}>
-                              <button onClick={() => handleOpenVillageModal(v)} style={{ padding: '3px 8px', backgroundColor: '#334155', color: '#38BDF8', border: 'none', borderRadius: '4px', cursor: 'pointer', marginRight: '4px' }}>Edit</button>
-                              <button onClick={() => handleDeleteVillage(v)} style={{ padding: '3px 8px', backgroundColor: '#7F1D1D', color: '#F87171', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>Delete</button>
-                            </td>
+                            {!isObserver && (
+                              <td style={{ padding: '8px', textAlign: 'right' }}>
+                                <button onClick={() => handleOpenVillageModal(v)} style={{ padding: '3px 8px', backgroundColor: '#334155', color: '#38BDF8', border: 'none', borderRadius: '4px', cursor: 'pointer', marginRight: '4px' }}>Edit</button>
+                                <button onClick={() => handleDeleteVillage(v)} style={{ padding: '3px 8px', backgroundColor: '#7F1D1D', color: '#F87171', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>Delete</button>
+                              </td>
+                            )}
                           </tr>
                         ))}
                       </tbody>
@@ -790,12 +811,14 @@ export default function AdminConfigPage() {
                 <div style={{ padding: '20px', backgroundColor: '#1E293B', borderRadius: '12px', border: '1px solid #334155' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
                     <h3 style={{ fontSize: '16px', fontWeight: 'bold', color: '#38BDF8', margin: 0 }}>💳 Commercial Banks</h3>
-                    <button
-                      onClick={() => handleOpenBankModal()}
-                      style={{ padding: '6px 12px', backgroundColor: '#38BDF8', color: '#0F172A', border: 'none', borderRadius: '6px', fontWeight: 'bold', fontSize: '11px', cursor: 'pointer' }}
-                    >
-                      + Add Bank
-                    </button>
+                    {!isObserver && (
+                      <button
+                        onClick={() => handleOpenBankModal()}
+                        style={{ padding: '6px 12px', backgroundColor: '#38BDF8', color: '#0F172A', border: 'none', borderRadius: '6px', fontWeight: 'bold', fontSize: '11px', cursor: 'pointer' }}
+                      >
+                        + Add Bank
+                      </button>
+                    )}
                   </div>
 
                   <div style={{ overflowY: 'auto', maxHeight: '400px' }}>
@@ -804,7 +827,7 @@ export default function AdminConfigPage() {
                         <tr style={{ backgroundColor: '#0F172A', color: '#94A3B8', borderBottom: '1px solid #334155' }}>
                           <th style={{ padding: '8px', textAlign: 'left' }}>Bank Name</th>
                           <th style={{ padding: '8px', textAlign: 'left' }}>Code</th>
-                          <th style={{ padding: '8px', textAlign: 'right' }}>Actions</th>
+                          {!isObserver && <th style={{ padding: '8px', textAlign: 'right' }}>Actions</th>}
                         </tr>
                       </thead>
                       <tbody>
@@ -812,10 +835,12 @@ export default function AdminConfigPage() {
                           <tr key={b.id} style={{ borderBottom: '1px solid #334155' }}>
                             <td style={{ padding: '8px', color: '#FFF', fontWeight: 'bold' }}>{b.name}</td>
                             <td style={{ padding: '8px', color: '#94A3B8' }}>{b.code || '—'}</td>
-                            <td style={{ padding: '8px', textAlign: 'right' }}>
-                              <button onClick={() => handleOpenBankModal(b)} style={{ padding: '3px 8px', backgroundColor: '#334155', color: '#38BDF8', border: 'none', borderRadius: '4px', cursor: 'pointer', marginRight: '4px' }}>Edit</button>
-                              <button onClick={() => handleDeleteBank(b)} style={{ padding: '3px 8px', backgroundColor: '#7F1D1D', color: '#F87171', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>Delete</button>
-                            </td>
+                            {!isObserver && (
+                              <td style={{ padding: '8px', textAlign: 'right' }}>
+                                <button onClick={() => handleOpenBankModal(b)} style={{ padding: '3px 8px', backgroundColor: '#334155', color: '#38BDF8', border: 'none', borderRadius: '4px', cursor: 'pointer', marginRight: '4px' }}>Edit</button>
+                                <button onClick={() => handleDeleteBank(b)} style={{ padding: '3px 8px', backgroundColor: '#7F1D1D', color: '#F87171', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>Delete</button>
+                              </td>
+                            )}
                           </tr>
                         ))}
                       </tbody>
@@ -833,12 +858,14 @@ export default function AdminConfigPage() {
                     <h3 style={{ fontSize: '16px', fontWeight: 'bold', color: '#F59E0B', margin: 0 }}>👥 User Accounts & Field Staff Province Assignments</h3>
                     <p style={{ fontSize: '12px', color: '#94A3B8', marginTop: '2px' }}>Manage 24 field staff and assign specific provinces to restrict inspector village lists.</p>
                   </div>
-                  <button
-                    onClick={() => handleOpenUserModal()}
-                    style={{ padding: '8px 14px', backgroundColor: '#F59E0B', color: '#0F172A', border: 'none', borderRadius: '6px', fontWeight: 'bold', fontSize: '12px', cursor: 'pointer' }}
-                  >
-                    + Add New User Account
-                  </button>
+                  {!isObserver && (
+                    <button
+                      onClick={() => handleOpenUserModal()}
+                      style={{ padding: '8px 14px', backgroundColor: '#F59E0B', color: '#0F172A', border: 'none', borderRadius: '6px', fontWeight: 'bold', fontSize: '12px', cursor: 'pointer' }}
+                    >
+                      + Add New User Account
+                    </button>
+                  )}
                 </div>
 
                 <div style={{ overflowX: 'auto' }}>
@@ -850,7 +877,7 @@ export default function AdminConfigPage() {
                         <th style={{ padding: '10px' }}>Role</th>
                         <th style={{ padding: '10px' }}>Assigned Provinces</th>
                         <th style={{ padding: '10px' }}>Status</th>
-                        <th style={{ padding: '10px', textAlign: 'right' }}>Actions</th>
+                        {!isObserver && <th style={{ padding: '10px', textAlign: 'right' }}>Actions</th>}
                       </tr>
                     </thead>
                     <tbody>
@@ -859,7 +886,7 @@ export default function AdminConfigPage() {
                           <td style={{ padding: '10px', fontWeight: 'bold', color: '#FFF' }}>{u.name}</td>
                           <td style={{ padding: '10px', color: '#38BDF8' }}>{u.email}</td>
                           <td style={{ padding: '10px' }}>
-                            <span style={{ padding: '2px 8px', backgroundColor: u.role === 'ADMIN' ? '#EF444420' : u.role === 'FIELD' ? '#10B98120' : '#F59E0B20', color: u.role === 'ADMIN' ? '#F87171' : u.role === 'FIELD' ? '#34D399' : '#FBBF24', borderRadius: '4px', fontWeight: 'bold' }}>
+                            <span style={{ padding: '2px 8px', backgroundColor: u.role === 'ADMIN' ? '#EF444420' : u.role === 'OBSERVER' ? '#06B6D420' : u.role === 'FIELD' ? '#10B98120' : '#F59E0B20', color: u.role === 'ADMIN' ? '#F87171' : u.role === 'OBSERVER' ? '#22D3EE' : u.role === 'FIELD' ? '#34D399' : '#FBBF24', borderRadius: '4px', fontWeight: 'bold' }}>
                               {u.role}
                             </span>
                           </td>
@@ -871,10 +898,12 @@ export default function AdminConfigPage() {
                             )}
                           </td>
                           <td style={{ padding: '10px' }}><span style={{ color: u.status === 'ACTIVE' ? '#34D399' : '#F87171', fontWeight: 'bold' }}>{u.status}</span></td>
-                          <td style={{ padding: '10px', textAlign: 'right' }}>
-                            <button onClick={() => handleOpenUserModal(u)} style={{ padding: '4px 10px', backgroundColor: '#334155', color: '#38BDF8', border: 'none', borderRadius: '4px', cursor: 'pointer', marginRight: '6px' }}>Edit / Reassign</button>
-                            <button onClick={() => handleDeleteUser(u)} style={{ padding: '4px 10px', backgroundColor: '#7F1D1D', color: '#F87171', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>Delete</button>
-                          </td>
+                          {!isObserver && (
+                            <td style={{ padding: '10px', textAlign: 'right' }}>
+                              <button onClick={() => handleOpenUserModal(u)} style={{ padding: '4px 10px', backgroundColor: '#334155', color: '#38BDF8', border: 'none', borderRadius: '4px', cursor: 'pointer', marginRight: '6px' }}>Edit / Reassign</button>
+                              <button onClick={() => handleDeleteUser(u)} style={{ padding: '4px 10px', backgroundColor: '#7F1D1D', color: '#F87171', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>Delete</button>
+                            </td>
+                          )}
                         </tr>
                       ))}
                     </tbody>
@@ -890,7 +919,7 @@ export default function AdminConfigPage() {
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '16px' }}>
                   <div style={{ padding: '16px', backgroundColor: '#0F172A', borderRadius: '8px', border: '1px solid #334155' }}>
                     <label style={{ display: 'block', fontSize: '11px', color: '#94A3B8', marginBottom: '4px' }}>Organization Name</label>
-                    <input type="text" value={orgName} onChange={(e) => setOrgName(e.target.value)} style={{ width: '100%', padding: '8px', backgroundColor: '#1E293B', border: '1px solid #334155', color: '#FFF', borderRadius: '6px', fontWeight: 'bold' }} />
+                    <input type="text" value={orgName} readOnly={isObserver} onChange={(e) => setOrgName(e.target.value)} style={{ width: '100%', padding: '8px', backgroundColor: '#1E293B', border: '1px solid #334155', color: '#FFF', borderRadius: '6px', fontWeight: 'bold' }} />
                   </div>
                   <div style={{ padding: '16px', backgroundColor: '#0F172A', borderRadius: '8px', border: '1px solid #334155' }}>
                     <label style={{ display: 'block', fontSize: '11px', color: '#94A3B8', marginBottom: '4px' }}>Default Currency Symbol</label>
@@ -1146,6 +1175,7 @@ export default function AdminConfigPage() {
                       <option value="INVENTORY">INVENTORY (Record Manager)</option>
                       <option value="FINANCE">FINANCE (Treasury)</option>
                       <option value="ADMIN">ADMIN (Full Access)</option>
+                      <option value="OBSERVER">OBSERVER (Read-Only Web Access)</option>
                     </select>
                   </div>
                   <div>

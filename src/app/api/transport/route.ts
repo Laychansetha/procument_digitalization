@@ -6,6 +6,7 @@ import { processAndSaveImage } from '@/lib/image-upload-server';
 import { generateTransportId, validatePlateNumber } from '@/lib/transport-id';
 import { getWarehouseId } from '@/lib/warehouse-config';
 import { logAudit } from '@/lib/audit';
+import { rejectIfObserver } from '@/lib/observer-guard';
 
 export async function GET(request: Request) {
   try {
@@ -48,6 +49,8 @@ export async function POST(request: Request) {
   try {
     const authUser = await getSessionOrHeaderUser(request);
     const { userId, userName, userRole } = await getResolvedUser(request);
+    const observerBlock = rejectIfObserver(authUser?.role ?? userRole);
+    if (observerBlock) return observerBlock;
 
     const body = await request.json();
     const {

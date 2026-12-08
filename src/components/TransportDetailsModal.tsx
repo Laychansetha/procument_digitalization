@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import { X, UserCheck, MapPin, FileSpreadsheet } from 'lucide-react';
 
 import RejectionHistorySection from '@/components/RejectionHistorySection';
@@ -8,15 +9,33 @@ import { formatPurchaseId } from '@/lib/purchase-id';
 import { getWarehouseId, getWarehouseName } from '@/lib/warehouse-config';
 import { formatImageSrc } from '@/lib/image-utils';
 import { formatDateDDMMYYYY, formatDateTimeDDMMYYYY } from '@/lib/date-format';
+import type { TransportRecordFormat } from '@/components/PrintManifestModal';
 
 interface TransportDetailsModalProps {
   isOpen: boolean;
   onClose: () => void;
   transport: any;
+  format?: TransportRecordFormat;
+  onFormatChange?: (format: TransportRecordFormat) => void;
 }
 
-export default function TransportDetailsModal({ isOpen, onClose, transport }: TransportDetailsModalProps) {
+export default function TransportDetailsModal({
+  isOpen,
+  onClose,
+  transport,
+  format,
+  onFormatChange,
+}: TransportDetailsModalProps) {
+  const [localFormat, setLocalFormat] = useState<TransportRecordFormat>('full');
+
   if (!isOpen || !transport) return null;
+
+  const activeFormat: TransportRecordFormat = format ?? localFormat;
+  const setActiveFormat = (next: TransportRecordFormat) => {
+    setLocalFormat(next);
+    onFormatChange?.(next);
+  };
+  const isSimplified = activeFormat === 'simplified';
 
   const purchases = transport.purchases || [];
   const transportIdFormatted = formatTransportId(transport);
@@ -60,36 +79,62 @@ export default function TransportDetailsModal({ isOpen, onClose, transport }: Tr
     // ITEMIZED PURCHASE RECORDS SECTION
     rows.push([]);
     rows.push(['--- ASSIGNED PURCHASE RECORDS (INVOICES) ---']);
-    rows.push([
-      'Purchase ID',
-      'Family Code',
-      'Farmer Name',
-      'Village',
-      'Paddy Variety',
-      'Grade',
-      'Number of Sacks',
-      'Total Weight (Kg)',
-      'Purchasing Staff',
-    ]);
+    if (isSimplified) {
+      rows.push([
+        'Purchase ID',
+        'Family Code',
+        'Variety / Grade',
+        'Sacks',
+        'Field Weight (Kg)',
+      ]);
 
-    if (purchases.length === 0) {
-      rows.push(['N/A', 'N/A', 'N/A', 'N/A', 'N/A', 'N/A', 0, 0, 'N/A']);
+      if (purchases.length === 0) {
+        rows.push(['N/A', 'N/A', 'N/A', 0, 0]);
+      } else {
+        purchases.forEach((p: any) => {
+          const item = p.items?.[0] || {};
+          const pIdFormatted = formatPurchaseId(p);
+          rows.push([
+            pIdFormatted,
+            p.familyCode || '',
+            `${item.variety || 'Red Jasmine'} (${item.grade || 'A1'})`,
+            item.sacks || 0,
+            p.totalWeight || 0,
+          ]);
+        });
+      }
     } else {
-      purchases.forEach((p: any) => {
-        const item = p.items?.[0] || {};
-        const pIdFormatted = formatPurchaseId(p);
-        rows.push([
-          pIdFormatted,
-          p.familyCode || '',
-          p.farmerName || '',
-          p.village || '',
-          item.variety || 'Red Jasmine',
-          item.grade || 'A1',
-          item.sacks || 0,
-          p.totalWeight || 0,
-          p.purchasingStaffName || 'Field Staff',
-        ]);
-      });
+      rows.push([
+        'Purchase ID',
+        'Family Code',
+        'Farmer Name',
+        'Village',
+        'Paddy Variety',
+        'Grade',
+        'Number of Sacks',
+        'Total Weight (Kg)',
+        'Purchasing Staff',
+      ]);
+
+      if (purchases.length === 0) {
+        rows.push(['N/A', 'N/A', 'N/A', 'N/A', 'N/A', 'N/A', 0, 0, 'N/A']);
+      } else {
+        purchases.forEach((p: any) => {
+          const item = p.items?.[0] || {};
+          const pIdFormatted = formatPurchaseId(p);
+          rows.push([
+            pIdFormatted,
+            p.familyCode || '',
+            p.farmerName || '',
+            p.village || '',
+            item.variety || 'Red Jasmine',
+            item.grade || 'A1',
+            item.sacks || 0,
+            p.totalWeight || 0,
+            p.purchasingStaffName || 'Field Staff',
+          ]);
+        });
+      }
     }
 
     const csvContent =
@@ -99,7 +144,12 @@ export default function TransportDetailsModal({ isOpen, onClose, transport }: Tr
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement('a');
     link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `Truck_Manifest_${transportIdFormatted}.csv`);
+    link.setAttribute(
+      'download',
+      isSimplified
+        ? `Truck_Manifest_Simplified_${transportIdFormatted}.csv`
+        : `Truck_Manifest_${transportIdFormatted}.csv`
+    );
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -311,10 +361,38 @@ export default function TransportDetailsModal({ isOpen, onClose, transport }: Tr
 
           {/* Assigned Purchase Records Table */}
           <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h4 className="font-extrabold text-[11px] text-slate-200 uppercase tracking-wider">
                 📦 Cargo Manifest (Assigned Farmer Purchase Records)
               </h4>
+              <div
+                className="inline-flex items-center rounded-lg bg-[#0f172a] p-0.5 border border-white/10 text-[10.5px] font-bold"
+                role="group"
+                aria-label="Transport Record Format"
+              >
+                <button
+                  type="button"
+                  onClick={() => setActiveFormat('full')}
+                  className={`px-2.5 py-1 rounded-md transition-colors ${
+                    !isSimplified
+                      ? 'bg-sky-500 text-[#0b0f19]'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  Full Transport Record
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveFormat('simplified')}
+                  className={`px-2.5 py-1 rounded-md transition-colors ${
+                    isSimplified
+                      ? 'bg-sky-500 text-[#0b0f19]'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  Simplified Transport Record
+                </button>
+              </div>
             </div>
 
             <div className="overflow-x-auto border border-white/10 rounded-xl">
@@ -323,13 +401,15 @@ export default function TransportDetailsModal({ isOpen, onClose, transport }: Tr
                   <tr>
                     <th className="py-2 px-2.5 whitespace-nowrap">Purchase ID</th>
                     <th className="py-2 px-2 whitespace-nowrap">Family Code</th>
-                    <th className="py-2 px-2 whitespace-nowrap">Farmer Name</th>
-                    <th className="py-2 px-2 whitespace-nowrap">Village</th>
+                    {!isSimplified && <th className="py-2 px-2 whitespace-nowrap">Farmer Name</th>}
+                    {!isSimplified && <th className="py-2 px-2 whitespace-nowrap">Village</th>}
                     <th className="py-2 px-2 whitespace-nowrap">Variety / Grade</th>
                     <th className="py-2 px-2 text-center whitespace-nowrap">Sacks</th>
-                    <th className="py-2 px-2 text-right whitespace-nowrap">Weight (kg)</th>
-                    <th className="py-2 px-2 whitespace-nowrap">Purchasing Staff</th>
-                    <th className="py-2 px-2.5 text-right whitespace-nowrap">Net Payment</th>
+                    <th className={`py-2 ${isSimplified ? 'px-2.5' : 'px-2'} text-right whitespace-nowrap`}>
+                      {isSimplified ? 'Field Weight' : 'Weight (kg)'}
+                    </th>
+                    {!isSimplified && <th className="py-2 px-2 whitespace-nowrap">Purchasing Staff</th>}
+                    {!isSimplified && <th className="py-2 px-2.5 text-right whitespace-nowrap">Net Payment</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/5">
@@ -341,23 +421,27 @@ export default function TransportDetailsModal({ isOpen, onClose, transport }: Tr
                       <tr key={p.id} className="hover:bg-white/5">
                         <td className="py-1.5 px-2.5 font-mono font-bold text-sky-400 whitespace-nowrap">{pIdFormatted}</td>
                         <td className="py-1.5 px-2 font-extrabold text-amber-400 whitespace-nowrap">{p.familyCode}</td>
-                        <td className="py-1.5 px-2 font-bold text-white whitespace-nowrap">{p.farmerName}</td>
-                        <td className="py-1.5 px-2 text-slate-300 whitespace-nowrap">{p.village}</td>
+                        {!isSimplified && <td className="py-1.5 px-2 font-bold text-white whitespace-nowrap">{p.farmerName}</td>}
+                        {!isSimplified && <td className="py-1.5 px-2 text-slate-300 whitespace-nowrap">{p.village}</td>}
                         <td className="py-1.5 px-2 font-bold text-slate-200 whitespace-nowrap">
                           {item.variety || 'Red Jasmine'} <span className="text-purple-400">({item.grade || 'A1'})</span>
                         </td>
                         <td className="py-1.5 px-2 text-center font-bold text-white whitespace-nowrap">{item.sacks || 0}</td>
-                        <td className="py-1.5 px-2 text-right font-mono font-bold text-sky-400 whitespace-nowrap">
+                        <td className={`py-1.5 ${isSimplified ? 'px-2.5' : 'px-2'} text-right font-mono font-bold text-sky-400 whitespace-nowrap`}>
                           {p.totalWeight.toFixed(2)} kg
                         </td>
-                        <td className="py-1.5 px-2 font-medium text-slate-300 whitespace-nowrap">
-                          <span className="inline-flex items-center gap-1 bg-white/5 px-1.5 py-0.5 rounded text-[10.5px] text-slate-200 font-semibold border border-white/5">
-                            {p.purchasingStaffName || 'Field Staff'}
-                          </span>
-                        </td>
-                        <td className="py-1.5 px-2.5 text-right font-mono font-bold text-emerald-400 whitespace-nowrap">
-                          {p.netPayment.toLocaleString()} KHR
-                        </td>
+                        {!isSimplified && (
+                          <td className="py-1.5 px-2 font-medium text-slate-300 whitespace-nowrap">
+                            <span className="inline-flex items-center gap-1 bg-white/5 px-1.5 py-0.5 rounded text-[10.5px] text-slate-200 font-semibold border border-white/5">
+                              {p.purchasingStaffName || 'Field Staff'}
+                            </span>
+                          </td>
+                        )}
+                        {!isSimplified && (
+                          <td className="py-1.5 px-2.5 text-right font-mono font-bold text-emerald-400 whitespace-nowrap">
+                            {p.netPayment.toLocaleString()} KHR
+                          </td>
+                        )}
                       </tr>
                     );
                   })}

@@ -5,7 +5,7 @@ import { db } from '@/lib/db';
 export interface ResolvedUser {
   userId: string;
   userName: string;
-  userRole: 'FIELD' | 'WAREHOUSE' | 'INVENTORY' | 'FINANCE' | 'ADMIN';
+  userRole: 'FIELD' | 'WAREHOUSE' | 'INVENTORY' | 'FINANCE' | 'ADMIN' | 'OBSERVER';
   assignedProvinces?: string;
   email?: string;
 }

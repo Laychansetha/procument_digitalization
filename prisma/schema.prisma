@@ -13,6 +13,7 @@ enum Role {
   INVENTORY
   FINANCE
   ADMIN
+  OBSERVER
 }
 
 model User {

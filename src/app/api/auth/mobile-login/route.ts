@@ -38,7 +38,14 @@ export async function POST(req: Request) {
       );
     }
 
-    // Role Enforcement: Mobile Field App requires FIELD role
+    // Role Enforcement: Observer accounts are strictly Web Access Only; Mobile Field App requires FIELD role
+    if (user.role === 'OBSERVER') {
+      return NextResponse.json(
+        { error: 'Access denied. Observer accounts have Web Access Only and cannot log in to the Mobile Field App.' },
+        { status: 403 }
+      );
+    }
+
     if (user.role !== 'FIELD') {
       return NextResponse.json(
         { error: `Access denied. Only Field Team accounts can access the Mobile Field App. (Your account role is ${user.role})` },

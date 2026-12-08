@@ -89,6 +89,15 @@ class AuthService {
           (cachedEmail == cleanEmail.toLowerCase() || cachedEmail == cleanEmail) &&
           cachedPassword == cleanPassword) {
         final user = jsonDecode(cachedUserJson) as Map<String, dynamic>;
+        final cachedRole = (user['role']?.toString() ?? '').toUpperCase();
+        if (cachedRole != 'FIELD') {
+          return AuthResult(
+            success: false,
+            message: cachedRole == 'OBSERVER'
+                ? 'Access denied. Observer accounts have Web Access Only and cannot log in to the Mobile Field App.'
+                : 'Access denied. Only Field Team accounts can access the Mobile Field App.',
+          );
+        }
 
         // Set session state for offline mode
         await prefs.setBool(keyIsLoggedIn, true);

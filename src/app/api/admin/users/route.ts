@@ -10,8 +10,8 @@ export async function GET() {
     const session = await getServerSession(authOptions);
     const userRole = (session?.user as { role?: string })?.role;
 
-    if (!session || userRole !== 'ADMIN') {
-      return NextResponse.json({ error: 'Unauthorized. Admin role required.' }, { status: 403 });
+    if (!session || (userRole !== 'ADMIN' && userRole !== 'OBSERVER')) {
+      return NextResponse.json({ error: 'Unauthorized. Admin or Observer role required.' }, { status: 403 });
     }
 
     const users = await db.user.findMany({

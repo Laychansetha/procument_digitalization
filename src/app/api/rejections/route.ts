@@ -3,6 +3,7 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { db } from '@/lib/db';
 import { logAudit } from '@/lib/audit';
+import { rejectIfObserver } from '@/lib/observer-guard';
 
 export async function GET(req: Request) {
   try {
@@ -42,6 +43,8 @@ export async function POST(req: Request) {
     if (!session || !session.user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
+    const observerBlock = rejectIfObserver((session.user as { role?: string }).role);
+    if (observerBlock) return observerBlock;
 
     const body = await req.json();
     const { entityType, entityId, targetModule, reason } = body;
@@ -221,6 +224,8 @@ export async function PUT(req: Request) {
     if (!session || !session.user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
+    const observerBlock = rejectIfObserver((session.user as { role?: string }).role);
+    if (observerBlock) return observerBlock;
 
     const body = await req.json();
     const { entityType, entityId } = body;

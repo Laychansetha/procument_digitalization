@@ -54,7 +54,7 @@ import PurchaseDetailsModal from '@/components/PurchaseDetailsModal';
 import PrintReceiptModal from '@/components/PrintReceiptModal';
 import PurchaseSelectorModal from '@/components/PurchaseSelectorModal';
 import TransportDetailsModal from '@/components/TransportDetailsModal';
-import PrintManifestModal from '@/components/PrintManifestModal';
+import PrintManifestModal, { type TransportRecordFormat } from '@/components/PrintManifestModal';
 import WarehouseDetailsModal from '@/components/WarehouseDetailsModal';
 import PrintWarehouseReportModal from '@/components/PrintWarehouseReportModal';
 import FinanceTruckDetailsModal from '@/components/FinanceTruckDetailsModal';
@@ -72,6 +72,8 @@ export default function OperationsDashboard() {
 
   const currentUserRole = (session?.user as { role?: string })?.role || 'FIELD';
   const currentUserName = session?.user?.name || 'User';
+  const isObserver = currentUserRole === 'OBSERVER';
+  const canViewAllModules = currentUserRole === 'ADMIN' || isObserver;
 
   const [activeModule, setActiveModule] = useState<'field' | 'warehouse' | 'inventory' | 'finance' | 'admin'>('field');
   const [fieldTab, setFieldTab] = useState<'specs' | 'payment' | 'purchase' | 'transport'>('specs');
@@ -98,7 +100,7 @@ export default function OperationsDashboard() {
   }, []);
 
   const handleSelectModule = (mod: 'field' | 'warehouse' | 'inventory' | 'finance' | 'admin') => {
-    if (currentUserRole !== 'ADMIN') {
+    if (!canViewAllModules) {
       if (
         (currentUserRole === 'FIELD' && mod !== 'field') ||
         (currentUserRole === 'WAREHOUSE' && mod !== 'warehouse') ||
@@ -151,6 +153,7 @@ export default function OperationsDashboard() {
   const [isPurchaseSelectorOpen, setIsPurchaseSelectorOpen] = useState(false);
   const [selectedTransportForDetails, setSelectedTransportForDetails] = useState<any>(null);
   const [selectedTransportForPrint, setSelectedTransportForPrint] = useState<any>(null);
+  const [transportRecordFormat, setTransportRecordFormat] = useState<TransportRecordFormat>('full');
 
   // Warehouse Modals & History state
   const [selectedIntakeForDetails, setSelectedIntakeForDetails] = useState<any>(null);
@@ -183,7 +186,7 @@ export default function OperationsDashboard() {
   const [uFullName, setUFullName] = useState('');
   const [uUsername, setUUsername] = useState('');
   const [uPassword, setUPassword] = useState('Ibis2026!');
-  const [uRole, setURole] = useState<'FIELD' | 'WAREHOUSE' | 'INVENTORY' | 'FINANCE' | 'ADMIN'>('FIELD');
+  const [uRole, setURole] = useState<'FIELD' | 'WAREHOUSE' | 'INVENTORY' | 'FINANCE' | 'ADMIN' | 'OBSERVER'>('FIELD');
   const [uAssignedProvince, setUAssignedProvince] = useState('Preah Vihear');
   const [uStatus, setUStatus] = useState<'ACTIVE' | 'INACTIVE'>('ACTIVE');
   const [editingUserId, setEditingUserId] = useState<string | null>(null);
@@ -374,7 +377,7 @@ export default function OperationsDashboard() {
       const role = (session.user as { role?: string })?.role || currentUserRole;
 
       const isAllowedForRole = (mod: string) => {
-        if (role === 'ADMIN') return ['field', 'warehouse', 'inventory', 'finance', 'admin'].includes(mod);
+        if (role === 'ADMIN' || role === 'OBSERVER') return ['field', 'warehouse', 'inventory', 'finance', 'admin'].includes(mod);
         if (role === 'FIELD') return mod === 'field';
         if (role === 'WAREHOUSE') return mod === 'warehouse';
         if (role === 'INVENTORY') return mod === 'inventory';
@@ -416,8 +419,8 @@ export default function OperationsDashboard() {
         }
       } else {
         // Subsequent session updates (e.g. window focus refetch) - DO NOT force Admin back to 'field'!
-        // Only guard non-admin users if their current active module is not permitted for their role.
-        if (role !== 'ADMIN') {
+        // Only guard single-department users if their current active module is not permitted for their role.
+        if (role !== 'ADMIN' && role !== 'OBSERVER') {
           setActiveModule((current) => {
             if (!isAllowedForRole(current)) {
               const defaultMod = getDefaultModule();
@@ -2960,7 +2963,7 @@ export default function OperationsDashboard() {
           isOpen={Boolean(selectedSpecsForDetails)}
           onClose={() => setSelectedSpecsForDetails(null)}
           spec={selectedSpecsForDetails}
-          onEdit={handleEditSpecs}
+          onEdit={isObserver ? undefined : handleEditSpecs}
           isUsedForPurchase={
             selectedSpecsForDetails ? purchases.some((p: any) => p.specsRecordId === selectedSpecsForDetails.id) : false
           }
@@ -2978,7 +2981,7 @@ export default function OperationsDashboard() {
           isOpen={Boolean(selectedFarmerProfileForDetails)}
           onClose={() => setSelectedFarmerProfileForDetails(null)}
           profile={selectedFarmerProfileForDetails}
-          onEdit={handleEditFarmerProfile}
+          onEdit={isObserver ? undefined : handleEditFarmerProfile}
         />
 
         <PurchaseDetailsModal
@@ -3005,12 +3008,16 @@ export default function OperationsDashboard() {
           isOpen={Boolean(selectedTransportForDetails)}
           onClose={() => setSelectedTransportForDetails(null)}
           transport={selectedTransportForDetails}
+          format={transportRecordFormat}
+          onFormatChange={setTransportRecordFormat}
         />
 
         <PrintManifestModal
           isOpen={Boolean(selectedTransportForPrint)}
           onClose={() => setSelectedTransportForPrint(null)}
           transport={selectedTransportForPrint}
+          format={transportRecordFormat}
+          onFormatChange={setTransportRecordFormat}
         />
 
         <WarehouseDetailsModal
@@ -3154,10 +3161,16 @@ export default function OperationsDashboard() {
               <span>{isOnline ? 'Online (PostgreSQL Connected)' : 'Connection Offline'}</span>
             </div>
 
-            <div className="bg-emerald-500/10 border border-emerald-500/30 px-3 py-1.5 rounded-full text-xs font-bold text-emerald-400 flex items-center gap-1.5">
-              <span>👤 {currentUserName}</span>
-              <span className="bg-emerald-400 text-[#0b0f19] px-2 py-0.5 rounded-full text-[10px] uppercase font-extrabold">
-                {currentUserRole}
+            <div className={`px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 ${
+              isObserver
+                ? 'bg-cyan-500/10 border border-cyan-500/30 text-cyan-300'
+                : 'bg-emerald-500/10 border border-emerald-500/30 text-emerald-400'
+            }`}>
+              <span>{isObserver ? '👁️' : '👤'} {currentUserName}</span>
+              <span className={`px-2 py-0.5 rounded-full text-[10px] uppercase font-extrabold ${
+                isObserver ? 'bg-cyan-400 text-[#0b0f19]' : 'bg-emerald-400 text-[#0b0f19]'
+              }`}>
+                {isObserver ? 'OBSERVER · READ-ONLY' : currentUserRole}
               </span>
             </div>
 
@@ -3199,8 +3212,8 @@ export default function OperationsDashboard() {
           </div>
         )}
 
-        {/* ROLE-BASED NAVIGATION MENU SWITCHER - ONLY VISIBLE TO ADMIN */}
-        {currentUserRole === 'ADMIN' && (
+        {/* ROLE-BASED NAVIGATION MENU SWITCHER - VISIBLE TO ADMIN & OBSERVER */}
+        {canViewAllModules && (
           <div className="bg-[#141c2f] border border-white/10 rounded-xl p-1.5 flex flex-wrap gap-1">
             <button
               onClick={() => handleSelectModule('field')}
@@ -3260,7 +3273,7 @@ export default function OperationsDashboard() {
         )}
 
         {/* ACCESS RESTRICTED FALLBACK BANNER */}
-        {currentUserRole !== 'ADMIN' && (
+        {!canViewAllModules && (
           (activeModule === 'field' && currentUserRole !== 'FIELD') ||
           (activeModule === 'warehouse' && currentUserRole !== 'WAREHOUSE') ||
           (activeModule === 'inventory' && currentUserRole !== 'INVENTORY') ||
@@ -3292,7 +3305,7 @@ export default function OperationsDashboard() {
         {/* ═══════════════════════════════════════════════
             MODULE 1: FIELD OPERATIONS
         ══════════════════════════════════════════════════ */}
-        {activeModule === 'field' && (currentUserRole === 'FIELD' || currentUserRole === 'ADMIN') && (
+        {activeModule === 'field' && (currentUserRole === 'FIELD' || canViewAllModules) && (
           <div className="space-y-6">
             {/* Field Sub-Tabs */}
             <div className="bg-[#141c2f] border border-white/10 rounded-xl p-1 grid grid-cols-2 md:grid-cols-4 gap-1">
@@ -3334,6 +3347,7 @@ export default function OperationsDashboard() {
             {fieldTab === 'specs' && (
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-stretch">
                 {/* Left Column: Quality Specs Inspection Entry Form */}
+                {!isObserver && (
                 <div className="lg:col-span-7 bg-[#141c2f] border border-white/10 rounded-2xl p-5 sm:p-6 space-y-4 flex flex-col">
                   <div className="space-y-4">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/10 pb-3.5">
@@ -3559,9 +3573,10 @@ export default function OperationsDashboard() {
                     </form>
                   </div>
                 </div>
+                )}
 
                 {/* Right Column: Saved Specs History Sidebar */}
-                <div className="lg:col-span-5 bg-[#141c2f] border border-white/10 rounded-2xl p-4 sm:p-5 space-y-3">
+                <div className={`${isObserver ? 'lg:col-span-12' : 'lg:col-span-5'} bg-[#141c2f] border border-white/10 rounded-2xl p-4 sm:p-5 space-y-3`}>
                   <div className="space-y-3">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-white/10 pb-3">
                       <div className="flex items-center gap-2">
@@ -3571,8 +3586,18 @@ export default function OperationsDashboard() {
                         </span>
                       </div>
 
-                      {/* Quick Search Box */}
-                      <div className="relative w-full sm:w-44">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {isObserver && (
+                          <button
+                            type="button"
+                            onClick={handleExportSpecsCsv}
+                            className="bg-[#10b981] hover:bg-[#059669] text-[#0b0f19] px-3 py-1 rounded-lg font-extrabold text-xs flex items-center gap-1.5 shadow-md"
+                          >
+                            <FileSpreadsheet className="w-3.5 h-3.5" /> Export CSV Report
+                          </button>
+                        )}
+                        {/* Quick Search Box */}
+                        <div className="relative w-full sm:w-44">
                         <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
                         <input
                           type="text"
@@ -3589,6 +3614,7 @@ export default function OperationsDashboard() {
                             <X className="w-3 h-3" />
                           </button>
                         )}
+                        </div>
                       </div>
                     </div>
 
@@ -3619,7 +3645,7 @@ export default function OperationsDashboard() {
                                   <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${rec.isValid ? 'bg-emerald-500/10 text-emerald-400' : 'bg-red-500/10 text-red-400'}`}>
                                     {rec.isValid ? 'Pass' : 'Fail'}
                                   </span>
-                                  {!isDispatched ? (
+                                  {!isObserver && (!isDispatched ? (
                                     <>
                                       <button
                                         onClick={() => handleEditSpecs(rec)}
@@ -3645,7 +3671,7 @@ export default function OperationsDashboard() {
                                     >
                                       🔒
                                     </span>
-                                  )}
+                                  ))}
                                 </div>
                               </div>
                               <div className="font-bold text-white">{rec.farmerName} ({rec.village})</div>
@@ -3669,6 +3695,7 @@ export default function OperationsDashboard() {
             {fieldTab === 'payment' && (
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-start">
                 {/* Left Column: Farmer Payment Profile Registration */}
+                {!isObserver && (
                 <div className="lg:col-span-7 bg-[#141c2f] border border-white/10 rounded-2xl p-5 sm:p-6 space-y-4">
                   <div className="space-y-4">
                     <div className="flex items-center justify-between border-b border-white/10 pb-3.5">
@@ -3938,9 +3965,10 @@ export default function OperationsDashboard() {
                     </form>
                   </div>
                 </div>
+                )}
 
                 {/* Profiles Database Sidebar */}
-                <div className="lg:col-span-5 bg-[#141c2f] border border-white/10 rounded-2xl p-4 sm:p-5 space-y-3">
+                <div className={`${isObserver ? 'lg:col-span-12' : 'lg:col-span-5'} bg-[#141c2f] border border-white/10 rounded-2xl p-4 sm:p-5 space-y-3`}>
                   <div className="space-y-3">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-white/10 pb-3">
                       <div className="flex items-center gap-2">
@@ -3950,8 +3978,18 @@ export default function OperationsDashboard() {
                         </span>
                       </div>
 
-                      {/* Quick Search Box for Family Code or Farmer Name */}
-                      <div className="relative w-full sm:w-44">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {isObserver && (
+                          <button
+                            type="button"
+                            onClick={handleExportFarmerProfilesCsv}
+                            className="bg-[#10b981] hover:bg-[#059669] text-[#0b0f19] px-3 py-1 rounded-lg font-extrabold text-xs flex items-center gap-1.5 shadow-md"
+                          >
+                            <FileSpreadsheet className="w-3.5 h-3.5" /> Export CSV Report
+                          </button>
+                        )}
+                        {/* Quick Search Box for Family Code or Farmer Name */}
+                        <div className="relative w-full sm:w-44">
                         <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
                         <input
                           type="text"
@@ -3968,6 +4006,7 @@ export default function OperationsDashboard() {
                             <X className="w-3 h-3" />
                           </button>
                         )}
+                        </div>
                       </div>
                     </div>
 
@@ -3995,22 +4034,26 @@ export default function OperationsDashboard() {
                                 >
                                   <Eye className="w-3.5 h-3.5" />
                                 </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleEditFarmerProfile(p)}
-                                  className="text-amber-400 hover:text-amber-300 p-0.5 hover:bg-amber-500/10 rounded transition-colors"
-                                  title="Edit Farmer Payment Profile"
-                                >
-                                  <Edit className="w-3.5 h-3.5" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleDeleteFarmerProfile(p.id, p.familyCode)}
-                                  className="text-red-400 hover:text-red-300 p-0.5 hover:bg-red-500/10 rounded transition-colors"
-                                  title="Delete Farmer Payment Profile"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
+                                {!isObserver && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleEditFarmerProfile(p)}
+                                      className="text-amber-400 hover:text-amber-300 p-0.5 hover:bg-amber-500/10 rounded transition-colors"
+                                      title="Edit Farmer Payment Profile"
+                                    >
+                                      <Edit className="w-3.5 h-3.5" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleDeleteFarmerProfile(p.id, p.familyCode)}
+                                      className="text-red-400 hover:text-red-300 p-0.5 hover:bg-red-500/10 rounded transition-colors"
+                                      title="Delete Farmer Payment Profile"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  </>
+                                )}
                               </div>
                             </div>
                             <div className="font-bold text-white">{p.farmerName} ({p.village})</div>
@@ -4041,6 +4084,7 @@ export default function OperationsDashboard() {
             {fieldTab === 'purchase' && (
               <div className="space-y-5">
                 {/* PURCHASE ENTRY FORM */}
+                {!isObserver && (
                 <div className="bg-[#141c2f] border border-white/10 rounded-2xl p-4 sm:p-5 space-y-4">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-white/10 pb-3">
                     <div>
@@ -4436,6 +4480,7 @@ export default function OperationsDashboard() {
                     </button>
                   </form>
                 </div>
+                )}
 
                 {/* PURCHASE RECORD HISTORY SECTION */}
                 <div className="bg-[#141c2f] border border-white/10 rounded-2xl p-4 sm:p-5 space-y-3">
@@ -4621,7 +4666,7 @@ export default function OperationsDashboard() {
                                   >
                                     <Printer className="w-3.5 h-3.5" />
                                   </button>
-                                  {(p.status === 'PENDING' && !p.transportRecordId) || p.status === 'REJECTED' || p.status === 'DRAFT' || p.transportRecord?.status === 'REJECTED' ? (
+                                  {!isObserver && ((p.status === 'PENDING' && !p.transportRecordId) || p.status === 'REJECTED' || p.status === 'DRAFT' || p.transportRecord?.status === 'REJECTED' ? (
                                     <>
                                       <button
                                         onClick={() => handleEditPurchase(p)}
@@ -4645,7 +4690,7 @@ export default function OperationsDashboard() {
                                     >
                                       🔒
                                     </span>
-                                  )}
+                                  ))}
                                 </td>
                               </tr>
                             );
@@ -4662,6 +4707,7 @@ export default function OperationsDashboard() {
             {fieldTab === 'transport' && (
               <div className="space-y-5">
                 {/* DISPATCH FORM WITH MULTI-PURCHASE SELECTOR */}
+                {!isObserver && (
                 <div className="bg-[#141c2f] border border-white/10 rounded-2xl p-4 sm:p-5 space-y-4">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-white/10 pb-3">
                     <div>
@@ -5066,6 +5112,7 @@ export default function OperationsDashboard() {
                     </button>
                   </form>
                 </div>
+                )}
 
                 {/* TRANSPORT RECORD HISTORY SECTION */}
                 <div className="bg-[#141c2f] border border-white/10 rounded-2xl p-4 sm:p-5 space-y-3">
@@ -5079,12 +5126,42 @@ export default function OperationsDashboard() {
                       </p>
                     </div>
 
-                    <button
-                      onClick={exportTransportHistoryCSV}
-                      className="bg-[#38bdf8] hover:bg-sky-500 text-[#0b0f19] px-4 py-2 rounded-xl text-xs font-extrabold flex items-center gap-2 shadow-lg shadow-sky-500/20 self-start md:self-auto"
-                    >
-                      <FileSpreadsheet className="w-4 h-4" /> Export CSV Report
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2 self-start md:self-auto">
+                      <div
+                        className="inline-flex items-center rounded-xl bg-[#0f172a] p-1 border border-white/10 text-[11px] font-bold"
+                        role="group"
+                        aria-label="Transport Record Format"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => setTransportRecordFormat('full')}
+                          className={`px-2.5 py-1.5 rounded-lg transition-colors ${
+                            transportRecordFormat === 'full'
+                              ? 'bg-[#38bdf8] text-[#0b0f19]'
+                              : 'text-slate-400 hover:text-white'
+                          }`}
+                        >
+                          Full Transport Record
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setTransportRecordFormat('simplified')}
+                          className={`px-2.5 py-1.5 rounded-lg transition-colors ${
+                            transportRecordFormat === 'simplified'
+                              ? 'bg-[#38bdf8] text-[#0b0f19]'
+                              : 'text-slate-400 hover:text-white'
+                          }`}
+                        >
+                          Simplified Transport Record
+                        </button>
+                      </div>
+                      <button
+                        onClick={exportTransportHistoryCSV}
+                        className="bg-[#38bdf8] hover:bg-sky-500 text-[#0b0f19] px-4 py-2 rounded-xl text-xs font-extrabold flex items-center gap-2 shadow-lg shadow-sky-500/20"
+                      >
+                        <FileSpreadsheet className="w-4 h-4" /> Export CSV Report
+                      </button>
+                    </div>
                   </div>
 
                   {/* Search Bar & Compact Summary Cards */}
@@ -5225,7 +5302,7 @@ export default function OperationsDashboard() {
                                   >
                                     <FileSpreadsheet className="w-5 h-5" />
                                   </button>
-                                  {t.status === 'REJECTED' ? (
+                                  {!isObserver && (t.status === 'REJECTED' ? (
                                     <button
                                       onClick={() => handleEditTransport(t)}
                                       className="p-2 rounded-lg transition-all inline-flex items-center gap-1.5 font-bold text-[11px] bg-amber-500 text-[#0b0f19] hover:bg-amber-400 shadow-md shadow-amber-500/20 px-2.5"
@@ -5251,7 +5328,7 @@ export default function OperationsDashboard() {
                                     >
                                       <LockIcon className="w-5 h-5" />
                                     </button>
-                                  )}
+                                  ))}
                                   {currentUserRole === 'ADMIN' && (
                                     <button
                                       onClick={() => handleDeleteTransportRecord(t.id, t.plateNumber)}
@@ -5278,9 +5355,10 @@ export default function OperationsDashboard() {
         {/* ═══════════════════════════════════════════════
             MODULE 2: WAREHOUSE RECEIVING WITH SCALE PHOTOS & HISTORY
         ══════════════════════════════════════════════════ */}
-        {activeModule === 'warehouse' && (currentUserRole === 'WAREHOUSE' || currentUserRole === 'ADMIN') && (
+        {activeModule === 'warehouse' && (currentUserRole === 'WAREHOUSE' || canViewAllModules) && (
           <div className="space-y-8">
             {/* WAREHOUSE RECEIVING FORM */}
+            {!isObserver && (
             <div className="bg-[#141c2f] border border-white/10 rounded-2xl p-6 space-y-6">
               <h2 className="text-base font-bold text-[#38bdf8] flex items-center justify-between border-b border-white/10 pb-3">
                 <span className="flex items-center gap-2">🏬 Warehouse Scale Intake & Photo Proof (Receiving Staff Only)</span>
@@ -5760,6 +5838,7 @@ export default function OperationsDashboard() {
                 </button>
               </form>
             </div>
+            )}
 
             {/* WAREHOUSE RECEIVING HISTORY SECTION */}
             <div className="bg-[#141c2f] border border-white/10 rounded-2xl p-6 space-y-4">
@@ -5918,7 +5997,7 @@ export default function OperationsDashboard() {
                               >
                                 <FileSpreadsheet className="w-4 h-4" />
                               </button>
-                              {transport.status !== 'VERIFIED' && transport.status !== 'DISBURSED' ? (
+                              {!isObserver && (transport.status !== 'VERIFIED' && transport.status !== 'DISBURSED' ? (
                                 <div className="inline-flex items-center gap-1.5">
                                   <button
                                     onClick={() => handleEditWarehouseIntake(intake)}
@@ -5962,7 +6041,7 @@ export default function OperationsDashboard() {
                                 >
                                   🔒
                                 </span>
-                              )}
+                              ))}
                               {currentUserRole === 'ADMIN' && (
                                 <button
                                   onClick={() => handleDeleteWarehouseIntake(intake.id, receivingIdFormatted)}
@@ -6207,7 +6286,9 @@ export default function OperationsDashboard() {
                                     ✓ Unlocked for Finance
                                   </span>
                                 ) : (
-                                  <span className="text-[10px] text-slate-500 italic">Inventory Staff Only</span>
+                                  <span className="text-[10px] text-slate-500 italic">
+                                    {isObserver ? '👁️ Read-Only' : 'Inventory Staff Only'}
+                                  </span>
                                 )}
                               </div>
                             </td>
@@ -6485,7 +6566,7 @@ export default function OperationsDashboard() {
                                 <FileSpreadsheet className="w-[18px] h-[18px]" />
                               </button>
 
-                              {t.status === 'RECEIVED' && (
+                              {!isObserver && t.status === 'RECEIVED' && (
                                 intake.inventoryStatus === 'INVENTORY_RECORDED' ? (
                                   <>
                                     <button
@@ -6523,7 +6604,7 @@ export default function OperationsDashboard() {
                                 )
                               )}
 
-                              {t.status === 'VERIFIED' && (
+                              {!isObserver && t.status === 'VERIFIED' && (
                                 <div className="inline-flex items-center gap-1">
                                   <button
                                     onClick={() => setPaymentModalTruck(truckData)}
@@ -6574,7 +6655,7 @@ export default function OperationsDashboard() {
         {/* ═══════════════════════════════════════════════
             MODULE 4: ADMIN MASTER SETTINGS
         ══════════════════════════════════════════════════ */}
-        {activeModule === 'admin' && currentUserRole === 'ADMIN' && (
+        {activeModule === 'admin' && canViewAllModules && (
           <div className="space-y-6">
             {/* Admin Sub-Tabs */}
             <div className="bg-[#141c2f] border border-white/10 rounded-xl p-1 flex flex-wrap lg:flex-nowrap gap-1 overflow-x-auto">
@@ -6640,6 +6721,7 @@ export default function OperationsDashboard() {
             {adminTab === 'users' && (
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 {/* Create User Form */}
+                {!isObserver && (
                 <div className="bg-[#141c2f] border border-white/10 rounded-2xl p-6 space-y-4">
                   <h3 className="text-sm font-bold text-white flex items-center gap-2 border-b border-white/10 pb-3">
                     <UserPlus className="w-4 h-4 text-purple-400" /> Create New User Account
@@ -6700,6 +6782,7 @@ export default function OperationsDashboard() {
                           <option value="INVENTORY">📦 Inventory Team</option>
                           <option value="FINANCE">💳 Finance Team</option>
                           <option value="ADMIN">⚙️ System Admin</option>
+                          <option value="OBSERVER">👁️ Observer Account (Read-Only Web)</option>
                         </select>
                       </div>
 
@@ -6739,9 +6822,10 @@ export default function OperationsDashboard() {
                     </button>
                   </form>
                 </div>
+                )}
 
                 {/* Users List Table */}
-                <div className="lg:col-span-2 bg-[#141c2f] border border-white/10 rounded-2xl p-6 space-y-4">
+                <div className={`${isObserver ? 'lg:col-span-3' : 'lg:col-span-2'} bg-[#141c2f] border border-white/10 rounded-2xl p-6 space-y-4`}>
                   <div className="flex items-center justify-between border-b border-white/10 pb-3">
                     <h3 className="text-sm font-bold text-white flex items-center gap-2">
                       <UsersIcon className="w-4 h-4 text-purple-400" /> Configured System User Accounts
@@ -6760,7 +6844,7 @@ export default function OperationsDashboard() {
                           <th className="p-3 text-center">Status</th>
                           <th className="p-3">Date Created</th>
                           <th className="p-3">Last Login</th>
-                          <th className="p-3 text-right">Actions</th>
+                          {!isObserver && <th className="p-3 text-right">Actions</th>}
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-white/5">
@@ -6775,6 +6859,8 @@ export default function OperationsDashboard() {
                                 className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
                                   u.role === 'ADMIN'
                                     ? 'bg-purple-500/20 text-purple-400 border border-purple-500/30'
+                                    : u.role === 'OBSERVER'
+                                    ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/30'
                                     : u.role === 'FIELD'
                                     ? 'bg-emerald-500/20 text-emerald-400'
                                     : u.role === 'WAREHOUSE'
@@ -6784,25 +6870,37 @@ export default function OperationsDashboard() {
                                     : 'bg-amber-500/20 text-amber-400'
                                 }`}
                               >
-                                {u.role === 'FIELD' ? '🌾 FIELD' : u.role === 'WAREHOUSE' ? '🏬 WAREHOUSE' : u.role === 'INVENTORY' ? '📦 INVENTORY' : u.role === 'FINANCE' ? '💳 FINANCE' : '⚙️ ADMIN'}
+                                {u.role === 'FIELD' ? '🌾 FIELD' : u.role === 'WAREHOUSE' ? '🏬 WAREHOUSE' : u.role === 'INVENTORY' ? '📦 INVENTORY' : u.role === 'FINANCE' ? '💳 FINANCE' : u.role === 'OBSERVER' ? '👁️ OBSERVER' : '⚙️ ADMIN'}
                               </span>
                               {u.assignedProvinces && (
                                 <div className="text-[10px] text-slate-400 font-mono mt-0.5">
-                                  📍 {u.assignedProvinces === 'na' ? 'NA (Global Access)' : u.assignedProvinces}
+                                  📍 {u.assignedProvinces === 'na' ? (u.role === 'OBSERVER' ? 'NA (Web Read-Only)' : 'NA (Global Access)') : u.assignedProvinces}
                                 </div>
                               )}
                             </td>
                             <td className="p-3 text-center">
-                              <button
-                                onClick={() => handleToggleUserStatus(u.id, u.status, u.name)}
-                                className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold cursor-pointer transition-all ${
-                                  u.status === 'ACTIVE'
-                                    ? 'bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20'
-                                    : 'bg-red-500/10 text-red-400 hover:bg-red-500/20'
-                                }`}
-                              >
-                                {u.status === 'ACTIVE' ? '🟢 Active' : '🔴 Inactive'}
-                              </button>
+                              {isObserver ? (
+                                <span
+                                  className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                                    u.status === 'ACTIVE'
+                                      ? 'bg-emerald-500/10 text-emerald-400'
+                                      : 'bg-red-500/10 text-red-400'
+                                  }`}
+                                >
+                                  {u.status === 'ACTIVE' ? '🟢 Active' : '🔴 Inactive'}
+                                </span>
+                              ) : (
+                                <button
+                                  onClick={() => handleToggleUserStatus(u.id, u.status, u.name)}
+                                  className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold cursor-pointer transition-all ${
+                                    u.status === 'ACTIVE'
+                                      ? 'bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20'
+                                      : 'bg-red-500/10 text-red-400 hover:bg-red-500/20'
+                                  }`}
+                                >
+                                  {u.status === 'ACTIVE' ? '🟢 Active' : '🔴 Inactive'}
+                                </button>
+                              )}
                             </td>
                             <td className="p-3 text-slate-400 text-[11px]">
                               {formatDateDDMMYYYY(u.createdAt)}
@@ -6810,6 +6908,7 @@ export default function OperationsDashboard() {
                             <td className="p-3 text-slate-400 text-[11px]">
                               {u.lastLogin ? formatDateTimeDDMMYYYY(u.lastLogin) : 'Never'}
                             </td>
+                            {!isObserver && (
                             <td className="p-3 text-right space-x-1 whitespace-nowrap">
                               <button
                                 onClick={() => {
@@ -6851,6 +6950,7 @@ export default function OperationsDashboard() {
                                 </div>
                               )}
                             </td>
+                            )}
                           </tr>
                         ))}
                       </tbody>
@@ -6863,6 +6963,7 @@ export default function OperationsDashboard() {
             {/* TAB 1: VILLAGES CONFIGURATION */}
             {adminTab === 'villages' && (
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                {!isObserver && (
                 <div className="bg-[#141c2f] border border-white/10 rounded-2xl p-6 space-y-4">
                   <h3 className="text-sm font-bold text-white flex items-center gap-2 border-b border-white/10 pb-3">
                     <Plus className="w-4 h-4 text-purple-400" /> Add New Target Village
@@ -6901,8 +7002,9 @@ export default function OperationsDashboard() {
                     </button>
                   </form>
                 </div>
+                )}
 
-                <div className="lg:col-span-2 bg-[#141c2f] border border-white/10 rounded-2xl p-6 space-y-3">
+                <div className={`${isObserver ? 'lg:col-span-3' : 'lg:col-span-2'} bg-[#141c2f] border border-white/10 rounded-2xl p-6 space-y-3`}>
                   <h3 className="text-sm font-bold text-white flex items-center justify-between border-b border-white/10 pb-3">
                     <span>Active Target Procurement Villages</span>
                     <span className="text-xs bg-purple-500/20 text-purple-300 px-2 py-0.5 rounded-full">{villages.length} Villages</span>
@@ -6917,13 +7019,15 @@ export default function OperationsDashboard() {
                           </div>
                           <div className="text-slate-400 text-[11px]">{v.district}, {v.province}</div>
                         </div>
-                        <button
-                          onClick={() => handleDeleteVillage(v.id, v.name)}
-                          className="p-1.5 text-red-400 hover:text-red-300 hover:bg-red-500/10 rounded-lg"
-                          title="Remove Village"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+                        {!isObserver && (
+                          <button
+                            onClick={() => handleDeleteVillage(v.id, v.name)}
+                            className="p-1.5 text-red-400 hover:text-red-300 hover:bg-red-500/10 rounded-lg"
+                            title="Remove Village"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
                       </div>
                     ))}
                   </div>
@@ -6934,6 +7038,7 @@ export default function OperationsDashboard() {
             {/* TAB 2: COMMERCIAL BANKS CONFIGURATION */}
             {adminTab === 'banks' && (
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                {!isObserver && (
                 <div className="bg-[#141c2f] border border-white/10 rounded-2xl p-6 space-y-4">
                   <h3 className="text-sm font-bold text-white flex items-center gap-2 border-b border-white/10 pb-3">
                     <Plus className="w-4 h-4 text-purple-400" /> Add New Commercial Bank
@@ -6969,8 +7074,9 @@ export default function OperationsDashboard() {
                     </button>
                   </form>
                 </div>
+                )}
 
-                <div className="lg:col-span-2 bg-[#141c2f] border border-white/10 rounded-2xl p-6 space-y-3">
+                <div className={`${isObserver ? 'lg:col-span-3' : 'lg:col-span-2'} bg-[#141c2f] border border-white/10 rounded-2xl p-6 space-y-3`}>
                   <h3 className="text-sm font-bold text-white flex items-center justify-between border-b border-white/10 pb-3">
                     <span>Configured Commercial Banks</span>
                     <span className="text-xs bg-purple-500/20 text-purple-300 px-2 py-0.5 rounded-full">{banks.length} Banks</span>
@@ -6985,13 +7091,15 @@ export default function OperationsDashboard() {
                           </div>
                           {b.code && <div className="text-slate-400 text-[11px]">Code: {b.code}</div>}
                         </div>
-                        <button
-                          onClick={() => handleDeleteBank(b.id, b.name)}
-                          className="p-1.5 text-red-400 hover:text-red-300 hover:bg-red-500/10 rounded-lg"
-                          title="Remove Bank"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+                        {!isObserver && (
+                          <button
+                            onClick={() => handleDeleteBank(b.id, b.name)}
+                            className="p-1.5 text-red-400 hover:text-red-300 hover:bg-red-500/10 rounded-lg"
+                            title="Remove Bank"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
                       </div>
                     ))}
                   </div>
@@ -7002,6 +7110,7 @@ export default function OperationsDashboard() {
             {/* TAB 3: PADDY VARIETIES & PRICE SPECS */}
             {adminTab === 'prices' && (
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                {!isObserver && (
                 <div className="bg-[#141c2f] border border-white/10 rounded-2xl p-6 space-y-4">
                   <h3 className="text-sm font-bold text-white flex items-center justify-between border-b border-white/10 pb-3">
                     <span className="flex items-center gap-2">
@@ -7147,8 +7256,9 @@ export default function OperationsDashboard() {
                     </button>
                   </form>
                 </div>
+                )}
 
-                <div className="lg:col-span-2 bg-[#141c2f] border border-white/10 rounded-2xl p-6 space-y-3">
+                <div className={`${isObserver ? 'lg:col-span-3' : 'lg:col-span-2'} bg-[#141c2f] border border-white/10 rounded-2xl p-6 space-y-3`}>
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
                     <h3 className="text-sm font-bold text-white flex items-center gap-2">
                       <span>Active Season Paddy Specifications &amp; Prices</span>
@@ -7183,7 +7293,7 @@ export default function OperationsDashboard() {
                           <th className="p-2.5 text-center">Foreign Matter %</th>
                           <th className="p-2.5 text-center">Whole Grain %</th>
                           <th className="p-2.5 text-center">Broken Rice %</th>
-                          <th className="p-2.5 text-right">Actions</th>
+                          {!isObserver && <th className="p-2.5 text-right">Actions</th>}
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-white/5">
@@ -7208,6 +7318,7 @@ export default function OperationsDashboard() {
                             <td className="p-2.5 text-center text-slate-300">{s.maxForeignMatter}%</td>
                             <td className="p-2.5 text-center text-slate-300">{s.minWholeGrain !== null && s.minWholeGrain !== undefined ? `${s.minWholeGrain}%` : '-'}</td>
                             <td className="p-2.5 text-center text-slate-300">{s.maxBrokenRice !== null && s.maxBrokenRice !== undefined ? `${s.maxBrokenRice}%` : '-'}</td>
+                            {!isObserver && (
                             <td className="p-2.5 text-right space-x-1 whitespace-nowrap">
                               <button
                                 onClick={() => handleEditPriceSpec(s)}
@@ -7224,6 +7335,7 @@ export default function OperationsDashboard() {
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
                             </td>
+                            )}
                           </tr>
                         ))}
                       </tbody>
@@ -7256,7 +7368,8 @@ export default function OperationsDashboard() {
                         min="0"
                         value={scaleToleranceAcceptable}
                         onChange={(e) => setScaleToleranceAcceptable(parseFloat(e.target.value) || 0)}
-                        className="w-full bg-[#1e293b] border border-slate-700 rounded-xl p-3 text-emerald-400 font-black text-sm"
+                        disabled={isObserver}
+                        className="w-full bg-[#1e293b] border border-slate-700 rounded-xl p-3 text-emerald-400 font-black text-sm disabled:opacity-70"
                         placeholder="300"
                         required
                       />
@@ -7274,7 +7387,8 @@ export default function OperationsDashboard() {
                         min="0"
                         value={scaleToleranceWarning}
                         onChange={(e) => setScaleToleranceWarning(parseFloat(e.target.value) || 0)}
-                        className="w-full bg-[#1e293b] border border-slate-700 rounded-xl p-3 text-amber-400 font-black text-sm"
+                        disabled={isObserver}
+                        className="w-full bg-[#1e293b] border border-slate-700 rounded-xl p-3 text-amber-400 font-black text-sm disabled:opacity-70"
                         placeholder="500"
                         required
                       />
@@ -7292,7 +7406,8 @@ export default function OperationsDashboard() {
                         min="0"
                         value={scaleToleranceCritical}
                         onChange={(e) => setScaleToleranceCritical(parseFloat(e.target.value) || 0)}
-                        className="w-full bg-[#1e293b] border border-slate-700 rounded-xl p-3 text-red-400 font-black text-sm"
+                        disabled={isObserver}
+                        className="w-full bg-[#1e293b] border border-slate-700 rounded-xl p-3 text-red-400 font-black text-sm disabled:opacity-70"
                         placeholder="500"
                         required
                       />
@@ -7322,12 +7437,14 @@ export default function OperationsDashboard() {
                     </div>
                   </div>
 
-                  <button
-                    type="submit"
-                    className="bg-purple-600 hover:bg-purple-700 text-white font-extrabold px-5 py-3 rounded-xl shadow-lg transition-colors flex items-center gap-2"
-                  >
-                    <CheckCircle2 className="w-4 h-4" /> Save Scale Tolerance Configuration
-                  </button>
+                  {!isObserver && (
+                    <button
+                      type="submit"
+                      className="bg-purple-600 hover:bg-purple-700 text-white font-extrabold px-5 py-3 rounded-xl shadow-lg transition-colors flex items-center gap-2"
+                    >
+                      <CheckCircle2 className="w-4 h-4" /> Save Scale Tolerance Configuration
+                    </button>
+                  )}
                 </form>
               </div>
             )}
@@ -7387,6 +7504,7 @@ export default function OperationsDashboard() {
                 </div>
 
                 {/* Restore Backup Card */}
+                {!isObserver && (
                 <div className="bg-[#141c2f] border border-white/10 rounded-2xl p-6 space-y-4 shadow-xl">
                   <div className="flex items-center gap-3 border-b border-white/10 pb-3">
                     <div className="w-10 h-10 bg-purple-500/10 border border-purple-500/30 rounded-xl flex items-center justify-center text-purple-400 font-bold text-lg">
@@ -7419,6 +7537,7 @@ export default function OperationsDashboard() {
                     {restoringBackup && <div className="text-xs text-purple-400 font-bold animate-pulse">Restoring database backup, please wait...</div>}
                   </div>
                 </div>
+                )}
               </div>
             )}
           </div>

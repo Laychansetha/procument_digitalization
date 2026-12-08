@@ -7,6 +7,7 @@ import { logAudit } from '@/lib/audit';
 import { getWarehouseId } from '@/lib/warehouse-config';
 import { getSessionOrHeaderUser } from '@/lib/sync-auth';
 import { getRegeneratedTransportBaseId, validatePlateNumber } from '@/lib/transport-id';
+import { rejectIfObserver } from '@/lib/observer-guard';
 
 export async function PUT(
   request: Request,
@@ -20,6 +21,8 @@ export async function PUT(
     if (!authUser || !userId) {
       return NextResponse.json({ error: 'Unauthorized.' }, { status: 401 });
     }
+    const observerBlock = rejectIfObserver(userRole);
+    if (observerBlock) return observerBlock;
 
     const { id } = await params;
     const body = await request.json();

@@ -6,6 +6,7 @@ import { isVillageAuthorized } from '@/lib/province-guard';
 import { processAndSaveImage } from '@/lib/image-upload-server';
 import { logAudit } from '@/lib/audit';
 import { getSessionOrHeaderUser } from '@/lib/sync-auth';
+import { rejectIfObserver } from '@/lib/observer-guard';
 
 export async function PUT(
   request: Request,
@@ -18,6 +19,8 @@ export async function PUT(
     if (!authUser || !userId) {
       return NextResponse.json({ error: 'Unauthorized.' }, { status: 401 });
     }
+    const observerBlock = rejectIfObserver(authUser.role);
+    if (observerBlock) return observerBlock;
 
     const { id } = await params;
     const body = await request.json();
@@ -223,10 +226,13 @@ export async function DELETE(
   try {
     const session = await getServerSession(authOptions);
     const userId = (session?.user as { id?: string })?.id;
+    const userRole = (session?.user as { role?: string })?.role;
 
     if (!session || !userId) {
       return NextResponse.json({ error: 'Unauthorized.' }, { status: 401 });
     }
+    const observerBlock = rejectIfObserver(userRole);
+    if (observerBlock) return observerBlock;
 
     const { id } = await params;
 
