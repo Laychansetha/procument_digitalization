@@ -28,6 +28,7 @@ import {
   Eye,
   ChevronDown,
   FileSpreadsheet,
+  FileStack,
   Plus,
   Trash2,
   MapPin,
@@ -65,6 +66,7 @@ import WarehouseDetailsModal from '@/components/WarehouseDetailsModal';
 import PrintWarehouseReportModal from '@/components/PrintWarehouseReportModal';
 import FinanceTruckDetailsModal from '@/components/FinanceTruckDetailsModal';
 import PrintFinanceReportModal from '@/components/PrintFinanceReportModal';
+import PrintTruckInvoicesModal from '@/components/PrintTruckInvoicesModal';
 import SpecsDetailsModal from '@/components/SpecsDetailsModal';
 import FarmerProfileDetailsModal from '@/components/FarmerProfileDetailsModal';
 import RejectionModal from '@/components/RejectionModal';
@@ -176,6 +178,7 @@ export default function OperationsDashboard() {
   const [financeTrucks, setFinanceTrucks] = useState<any[]>([]);
   const [selectedFinanceTruckForDetails, setSelectedFinanceTruckForDetails] = useState<any>(null);
   const [selectedFinanceTruckForPrint, setSelectedFinanceTruckForPrint] = useState<any>(null);
+  const [selectedFinanceTruckForInvoices, setSelectedFinanceTruckForInvoices] = useState<any>(null);
   const [finSearchQuery, setFinSearchQuery] = useState('');
   const [finStatusFilter, setFinStatusFilter] = useState('ALL');
 
@@ -3038,12 +3041,23 @@ export default function OperationsDashboard() {
               ? currentUserName
               : selectedFinanceTruckForDetails?.transport?.paidByStaffName || 'chanvoleak'
           }
+          onPrintAllInvoices={(td) => {
+            setSelectedFinanceTruckForPrint(null);
+            setSelectedFinanceTruckForInvoices(td);
+          }}
         />
 
         <PrintFinanceReportModal
           isOpen={Boolean(selectedFinanceTruckForPrint)}
           onClose={() => setSelectedFinanceTruckForPrint(null)}
           truckData={selectedFinanceTruckForPrint}
+        />
+
+        <PrintTruckInvoicesModal
+          key={selectedFinanceTruckForInvoices?.transport?.id || 'closed'}
+          isOpen={Boolean(selectedFinanceTruckForInvoices)}
+          onClose={() => setSelectedFinanceTruckForInvoices(null)}
+          truckData={selectedFinanceTruckForInvoices}
         />
 
         <RejectionModal
@@ -6533,11 +6547,25 @@ export default function OperationsDashboard() {
                               </button>
 
                               <button
-                                onClick={() => setSelectedFinanceTruckForPrint(truckData)}
+                                onClick={() => {
+                                  setSelectedFinanceTruckForInvoices(null);
+                                  setSelectedFinanceTruckForPrint(truckData);
+                                }}
                                 className="p-1.5 bg-purple-500/10 hover:bg-purple-500/20 text-purple-400 rounded-lg transition-colors inline-flex items-center justify-center"
                                 title="Print Payment Authorization Report"
                               >
                                 <Printer className="w-[18px] h-[18px]" />
+                              </button>
+
+                              <button
+                                onClick={() => {
+                                  setSelectedFinanceTruckForPrint(null);
+                                  setSelectedFinanceTruckForInvoices(truckData);
+                                }}
+                                className="p-1.5 bg-teal-500/10 hover:bg-teal-500/20 text-teal-400 rounded-lg transition-colors inline-flex items-center justify-center"
+                                title="Print / Save All Truck Purchase Invoices (PDF for GDT Audit)"
+                              >
+                                <FileStack className="w-[18px] h-[18px]" />
                               </button>
 
                               <button

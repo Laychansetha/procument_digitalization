@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { X, Scale, Camera, CheckCircle2, AlertTriangle, XCircle, FileSpreadsheet } from 'lucide-react';
+import { X, Scale, Camera, CheckCircle2, AlertTriangle, XCircle, FileSpreadsheet, FileStack } from 'lucide-react';
 import { formatImageSrc } from '@/lib/image-utils';
 
 import RejectionHistorySection from '@/components/RejectionHistorySection';
@@ -22,6 +22,7 @@ interface FinanceTruckDetailsModalProps {
     criticalKg: number;
   };
   exportUsername?: string;
+  onPrintAllInvoices?: (truckData: any) => void;
 }
 
 export default function FinanceTruckDetailsModal({
@@ -30,6 +31,7 @@ export default function FinanceTruckDetailsModal({
   truckData,
   scaleToleranceConfig = { acceptableKg: 300, warningKg: 500, criticalKg: 500 },
   exportUsername,
+  onPrintAllInvoices,
 }: FinanceTruckDetailsModalProps) {
   const [exchangeRate, setExchangeRate] = useState<number | ''>('');
 
@@ -411,12 +413,24 @@ export default function FinanceTruckDetailsModal({
               <h4 className="font-extrabold text-xs text-white uppercase tracking-wider">
                 🌾 Farmer Purchase Invoices & Bank Account Verification ({purchases.length} Invoices)
               </h4>
-              <button
-                onClick={exportTruckFinanceCSV}
-                className="bg-emerald-600/90 hover:bg-emerald-600 text-white px-3 py-1 rounded-lg font-extrabold text-[11px] flex items-center gap-1.5 self-start sm:self-auto transition-colors"
-              >
-                <FileSpreadsheet className="w-3.5 h-3.5" /> Export {transportIdFormatted} CSV
-              </button>
+              <div className="flex items-center gap-2 flex-wrap self-start sm:self-auto">
+                {onPrintAllInvoices && (
+                  <button
+                    onClick={() => onPrintAllInvoices(truckData)}
+                    disabled={purchases.length === 0}
+                    className="bg-teal-600/90 hover:bg-teal-600 disabled:bg-slate-700 disabled:text-slate-400 disabled:cursor-not-allowed text-white px-3 py-1 rounded-lg font-extrabold text-[11px] flex items-center gap-1.5 transition-colors"
+                    title="Print or Save All Farmer Purchase Invoices for this Truck as a Combined PDF (GDT Audit)"
+                  >
+                    <FileStack className="w-3.5 h-3.5" /> Print All Invoices ({purchases.length})
+                  </button>
+                )}
+                <button
+                  onClick={exportTruckFinanceCSV}
+                  className="bg-emerald-600/90 hover:bg-emerald-600 text-white px-3 py-1 rounded-lg font-extrabold text-[11px] flex items-center gap-1.5 transition-colors"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5" /> Export {transportIdFormatted} CSV
+                </button>
+              </div>
             </div>
 
             <div className="overflow-x-auto border border-white/10 rounded-xl">

@@ -98,6 +98,42 @@ body {
     page-break-inside: avoid !important;
   }
 
+  /* 5b. Dedicated Multi-Page Batch Print Layout (1 Invoice per A4 Page, zero clipping/blank trailing page) */
+  body.batch-print-open > :not(.official-print-batch) {
+    display: none !important;
+  }
+
+  .official-print-document.official-print-batch {
+    display: block !important;
+    position: static !important;
+    left: auto !important;
+    top: auto !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  .official-print-page {
+    box-sizing: border-box !important;
+    width: 100% !important;
+    padding: 12mm 15mm 12mm 15mm !important;
+    margin: 0 !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+    break-after: page !important;
+    page-break-after: always !important;
+  }
+
+  .official-print-page:last-child {
+    break-after: auto !important;
+    page-break-after: auto !important;
+  }
+
   /* 6. High quality print color rendering */
   * {
     -webkit-print-color-adjust: exact !important;
