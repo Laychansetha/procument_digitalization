@@ -8,6 +8,8 @@ import { formatTransportId } from '@/lib/transport-id';
 import { formatPurchaseId } from '@/lib/purchase-id';
 import { getWarehouseId, formatReceivingIdWithDate } from '@/lib/warehouse-config';
 import { formatDateDDMMYYYY, formatDateTimeDDMMYYYY } from '@/lib/date-format';
+import { downloadCsvFile } from '@/lib/csv-utils';
+import { doesFarmerProfileMatch } from '@/lib/farmer-profile-match';
 
 interface WarehouseDetailsModalProps {
   isOpen: boolean;
@@ -116,7 +118,9 @@ export default function WarehouseDetailsModal({
 
     purchases.forEach((p: any) => {
       const item = p.items?.[0] || {};
-      const f = p.farmerProfile || {};
+      const f = doesFarmerProfileMatch(p.farmerProfile, p.familyCode, p.village)
+        ? p.farmerProfile
+        : null;
       const pIdFormatted = formatPurchaseId(p);
 
       rows.push([
@@ -130,25 +134,15 @@ export default function WarehouseDetailsModal({
         item.sacks || 0,
         p.totalWeight || 0,
         p.netPayment || 0,
-        f.accountHolder || p.farmerName,
+        f ? (f.accountHolder || f.farmerName || p.farmerName) : 'N/A',
       ]);
     });
 
-    const csvContent =
-      'data:text/csv;charset=utf-8,\uFEFF' +
-      rows.map((e) => e.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
-
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
     const dateStr = new Date().toISOString().split('T')[0];
     const safeTrId = transportIdFormatted.replace(/[^a-zA-Z0-9-]/g, '_');
     const exportUser = (exportUsername || intake.receivingStaffName || 'phearun').replace(/[^a-zA-Z0-9-]/g, '_');
 
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `${safeTrId}_${arrivedWh}_${exportUser}_${dateStr}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    downloadCsvFile(rows, `${safeTrId}_${arrivedWh}_${exportUser}_${dateStr}.csv`);
   };
 
   return (

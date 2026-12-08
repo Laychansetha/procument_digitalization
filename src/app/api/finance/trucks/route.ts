@@ -3,6 +3,10 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { db } from '@/lib/db';
 import { logAudit } from '@/lib/audit';
+import {
+  findFarmerProfileByCompositeKey,
+  getFarmerCompositeKey,
+} from '@/lib/farmer-profile-match';
 
 export async function GET() {
   try {
@@ -27,25 +31,19 @@ export async function GET() {
       },
     });
 
-    const farmerProfiles = await db.farmerProfile.findMany();
+    const farmerProfiles = await db.farmerProfile.findMany({
+      orderBy: { updatedAt: 'desc' },
+    });
 
     // Map each truck with farmer bank profiles & calculate truck-level finance metrics
     const trucksData = transportRecs.map((t) => {
       const purchasesWithProfiles = t.purchases.map((purchase) => {
-        const pFamilyNorm = purchase.familyCode.toUpperCase().trim();
-        const pVillageNorm = (purchase.village || '').toLowerCase().trim();
-
-        // Match by composite (Family Code + Village) first, fallback to Family Code
-        const profile =
-          farmerProfiles.find(
-            (f) =>
-              f.familyCode.toUpperCase().trim() === pFamilyNorm &&
-              (f.village || '').toLowerCase().trim() === pVillageNorm
-          ) ||
-          farmerProfiles.find(
-            (f) => f.familyCode.toUpperCase().trim() === pFamilyNorm
-          ) ||
-          null;
+        // Strictly match by composite (Village + Family Code) — never fall back across villages
+        const profile = findFarmerProfileByCompositeKey(
+          farmerProfiles,
+          purchase.familyCode,
+          purchase.village
+        );
 
         return {
           ...purchase,
@@ -55,7 +53,7 @@ export async function GET() {
 
       // Composite farmer identity (Family Code + Village)
       const totalFarmersCount = new Set(
-        t.purchases.map((p) => `${p.familyCode.toUpperCase().trim()}___${(p.village || '').toLowerCase().trim()}`)
+        t.purchases.map((p) => getFarmerCompositeKey(p.familyCode, p.village))
       ).size;
       const totalTruckNetPayment = t.purchases.reduce((sum, p) => sum + p.netPayment, 0);
       const totalTruckGrossPayment = t.purchases.reduce((sum, p) => sum + p.totalPayment, 0);

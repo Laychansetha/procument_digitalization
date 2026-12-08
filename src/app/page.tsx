@@ -5,6 +5,12 @@ import { useSession, signOut } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
 import { formatImageSrc } from '@/lib/image-utils';
 import { formatDateDDMMYYYY, formatDateTimeDDMMYYYY, formatTimeHHMM } from '@/lib/date-format';
+import { downloadCsvFile, formatExcelTextCell } from '@/lib/csv-utils';
+import {
+  doesFarmerProfileMatch,
+  findFarmerProfileByCompositeKey,
+  getFarmerCompositeKey,
+} from '@/lib/farmer-profile-match';
 import {
   ALL_PRICING_REGIONS,
   PRICING_REGION_1,
@@ -2148,14 +2154,7 @@ export default function OperationsDashboard() {
       ]);
     });
 
-    const csvContent = 'data:text/csv;charset=utf-8,\uFEFF' + rows.map((e) => e.map((c) => `"${c}"`).join(',')).join('\n');
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `IBIS_RICE_Finance_Truck_Payment_Summary_${new Date().toISOString().split('T')[0]}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    downloadCsvFile(rows, `IBIS_RICE_Finance_Truck_Payment_Summary_${new Date().toISOString().split('T')[0]}.csv`);
   };
 
   // Export Single Truck Farmer Payment Details to CSV
@@ -2248,7 +2247,9 @@ export default function OperationsDashboard() {
 
     purchases.forEach((p: any) => {
       const item = p.items?.[0] || {};
-      const f = p.farmerProfile || {};
+      const f = doesFarmerProfileMatch(p.farmerProfile, p.familyCode, p.village)
+        ? p.farmerProfile
+        : findFarmerProfileByCompositeKey(farmerProfiles, p.familyCode, p.village);
       const pIdFormatted = formatPurchaseId(p);
       const orderDateFormatted = formatDateDDMMYYYY(p.createdAt || p.date);
 
@@ -2265,22 +2266,16 @@ export default function OperationsDashboard() {
         item.sacks || 0,
         p.totalWeight || 0,
         p.netPayment || 0,
-        f.bankName || 'N/A',
-        f.accountNumber || 'N/A',
-        f.accountHolder || p.farmerName,
-        f.phone || 'N/A',
-        f.relationship || 'Self',
-        f.bankDocumentUrl ? 'YES' : 'NO',
+        f?.bankName || 'N/A',
+        formatExcelTextCell(f?.accountNumber, 'N/A'),
+        f ? (f.accountHolder || f.farmerName || p.farmerName) : 'N/A',
+        formatExcelTextCell(f?.phone, 'N/A'),
+        f ? (f.relationship || 'Self') : 'N/A',
+        f?.bankDocumentUrl ? 'YES' : 'NO',
         p.signatureFarmer ? 'YES' : 'NO',
       ]);
     });
 
-    const csvContent =
-      'data:text/csv;charset=utf-8,\uFEFF' +
-      rows.map((e) => e.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
-
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
     const dateStr = new Date().toISOString().split('T')[0];
     const safeTrId = transportIdFormatted.replace(/[^a-zA-Z0-9-]/g, '_');
     const financeUser = (
@@ -2289,11 +2284,7 @@ export default function OperationsDashboard() {
         : transport.paidByStaffName || 'chanvoleak'
     ).replace(/[^a-zA-Z0-9-]/g, '_');
 
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `${safeTrId}_${warehouseCode}_${financeUser}_${dateStr}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    downloadCsvFile(rows, `${safeTrId}_${warehouseCode}_${financeUser}_${dateStr}.csv`);
   };
 
   // Export Single Warehouse Truck Receiving Manifest to CSV
@@ -2320,7 +2311,9 @@ export default function OperationsDashboard() {
 
     const receivingDateTime = formatDateDDMMYYYY(intake.createdAt);
     const warehouseStaff = intake.receivingStaffName || 'Warehouse Staff';
-    const totalFarmers = new Set(purchases.map((p: any) => p.familyCode)).size;
+    const totalFarmers = new Set(
+      purchases.map((p: any) => getFarmerCompositeKey(p.familyCode, p.village))
+    ).size;
     const totalSacks = purchases.reduce((acc: number, p: any) => acc + (p.items?.[0]?.sacks || 0), 0);
 
     const summaryRows = [
@@ -2506,11 +2499,11 @@ export default function OperationsDashboard() {
         p.familyCode || '',
         p.farmerName || '',
         p.village || '',
-        p.phone || '',
+        formatExcelTextCell(p.phone, ''),
         p.accountHolder || p.farmerName || '',
         p.relationship || 'Self',
         p.bankName || 'Direct Cash',
-        p.accountNumber || '',
+        formatExcelTextCell(p.accountNumber, ''),
         p.paymentMethod || 'Bank Transfer',
         p.bankDocumentUrl ? 'Yes' : 'No',
         staffUser,
@@ -2518,19 +2511,8 @@ export default function OperationsDashboard() {
       ];
     });
 
-    const csvContent =
-      'data:text/csv;charset=utf-8,\uFEFF' +
-      [headers, ...rows].map((e) => e.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
-
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
     const dateStr = new Date().toISOString().split('T')[0];
-
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `Farmer_Payment_Profiles_Report_${dateStr}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    downloadCsvFile([headers, ...rows], `Farmer_Payment_Profiles_Report_${dateStr}.csv`);
   };
 
   // ADMIN: Add Village

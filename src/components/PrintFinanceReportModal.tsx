@@ -5,6 +5,7 @@ import { getReportTranslation } from '@/lib/report-translations';
 import { formatTransportId } from '@/lib/transport-id';
 import { formatPurchaseId } from '@/lib/purchase-id';
 import { formatReceivingIdWithDate } from '@/lib/warehouse-config';
+import { doesFarmerProfileMatch } from '@/lib/farmer-profile-match';
 
 interface PrintFinanceReportModalProps {
   isOpen: boolean;
@@ -95,17 +96,19 @@ export default function PrintFinanceReportModal({ isOpen, onClose, truckData, la
                 </thead>
                 <tbody className="divide-y divide-slate-200">
                   {purchases.map((p: any) => {
-                    const f = p.farmerProfile || {};
+                    const f = doesFarmerProfileMatch(p.farmerProfile, p.familyCode, p.village)
+                      ? p.farmerProfile
+                      : null;
                     return (
                       <tr key={p.id}>
                         <td className="p-2 font-mono text-sky-900 font-bold whitespace-nowrap">{formatPurchaseId(p)}</td>
                         <td className="p-2 font-bold text-emerald-800">{p.familyCode}</td>
                         <td className="p-2 font-bold">{p.farmerName}</td>
-                        <td className="p-2 font-bold text-slate-800">{f.accountHolder || p.farmerName}</td>
-                        <td className="p-2 font-semibold text-purple-900">{f.relationship || 'Self'}</td>
+                        <td className="p-2 font-bold text-slate-800">{f ? (f.accountHolder || f.farmerName || p.farmerName) : 'No Profile'}</td>
+                        <td className="p-2 font-semibold text-purple-900">{f ? (f.relationship || 'Self') : 'N/A'}</td>
                         <td className="p-2">
-                          <span className="font-bold text-sky-900">{f.bankName || 'Direct Cash'}</span>
-                          <div className="font-mono text-slate-600 text-[10px]">{f.accountNumber || 'N/A'}</div>
+                          <span className="font-bold text-sky-900">{f ? (f.bankName || 'Direct Cash') : 'No Profile'}</span>
+                          <div className="font-mono text-slate-600 text-[10px]">{f?.accountNumber || 'N/A'}</div>
                         </td>
                         <td className="p-2 text-right font-mono font-bold text-amber-900">
                           {p.netPayment.toLocaleString()} KHR
@@ -177,17 +180,19 @@ export default function PrintFinanceReportModal({ isOpen, onClose, truckData, la
           </thead>
           <tbody className="divide-y divide-slate-200">
             {purchases.map((p: any) => {
-              const f = p.farmerProfile || {};
+              const f = doesFarmerProfileMatch(p.farmerProfile, p.familyCode, p.village)
+                ? p.farmerProfile
+                : null;
               return (
                 <tr key={p.id}>
                   <td className="p-2 font-mono text-sky-900 font-bold border-r border-slate-200 whitespace-nowrap">{formatPurchaseId(p)}</td>
                   <td className="p-2 font-bold text-emerald-800 border-r border-slate-200">{p.familyCode}</td>
                   <td className="p-2 font-bold border-r border-slate-200">{p.farmerName}</td>
-                  <td className="p-2 font-bold text-slate-800 border-r border-slate-200">{f.accountHolder || p.farmerName}</td>
-                  <td className="p-2 font-semibold text-purple-900 border-r border-slate-200">{f.relationship || 'Self'}</td>
+                  <td className="p-2 font-bold text-slate-800 border-r border-slate-200">{f ? (f.accountHolder || f.farmerName || p.farmerName) : 'No Profile'}</td>
+                  <td className="p-2 font-semibold text-purple-900 border-r border-slate-200">{f ? (f.relationship || 'Self') : 'N/A'}</td>
                   <td className="p-2 border-r border-slate-200">
-                    <span className="font-bold text-sky-900">{f.bankName || 'Direct Cash'}</span>
-                    <div className="font-mono text-slate-600 text-[10px]">{f.accountNumber || 'N/A'}</div>
+                    <span className="font-bold text-sky-900">{f ? (f.bankName || 'Direct Cash') : 'No Profile'}</span>
+                    <div className="font-mono text-slate-600 text-[10px]">{f?.accountNumber || 'N/A'}</div>
                   </td>
                   <td className="p-2 text-right font-mono font-bold text-amber-900">
                     {p.netPayment.toLocaleString()} KHR

@@ -3,6 +3,11 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { db } from '@/lib/db';
 import { logAudit } from '@/lib/audit';
+import {
+  findFarmerProfileByCompositeKey,
+  normalizeFamilyCodeKey,
+  normalizeVillageKey,
+} from '@/lib/farmer-profile-match';
 
 export async function GET() {
   try {
@@ -19,7 +24,9 @@ export async function GET() {
       orderBy: { createdAt: 'desc' },
     });
 
-    const farmerProfiles = await db.farmerProfile.findMany();
+    const farmerProfiles = await db.farmerProfile.findMany({
+      orderBy: { updatedAt: 'desc' },
+    });
     const transportRecs = await db.transportRecord.findMany({
       include: {
         lots: true,
@@ -27,13 +34,15 @@ export async function GET() {
       },
     });
 
-    // Match each purchase record with farmer profile & transport warehouse intake
+    // Match each purchase record with farmer profile (strict Village + Family Code) & transport warehouse intake
     const reconciledData = purchases.map((purchase) => {
-      const profile = farmerProfiles.find(
-        (p) => p.familyCode.toUpperCase() === purchase.familyCode.toUpperCase()
-      ) || null;
+      const profile = findFarmerProfileByCompositeKey(
+        farmerProfiles,
+        purchase.familyCode,
+        purchase.village
+      );
 
-      // Find matching transport record by explicit transportRecordId or fallback to familyCode
+      // Find matching transport record by explicit transportRecordId or composite (Village + Family Code) lot match
       let matchedTransport = null;
       if (purchase.transportRecordId) {
         matchedTransport = transportRecs.find((t) => t.id === purchase.transportRecordId) || null;
@@ -41,7 +50,12 @@ export async function GET() {
       if (!matchedTransport) {
         const matchedLot = transportRecs.flatMap((t) =>
           t.lots.map((lot) => ({ ...lot, transport: t }))
-        ).find((lot) => lot.purchaseRecordId === purchase.id || lot.familyCode.toUpperCase() === purchase.familyCode.toUpperCase());
+        ).find(
+          (lot) =>
+            lot.purchaseRecordId === purchase.id ||
+            (normalizeFamilyCodeKey(lot.familyCode) === normalizeFamilyCodeKey(purchase.familyCode) &&
+              normalizeVillageKey(lot.village) === normalizeVillageKey(purchase.village))
+        );
         if (matchedLot) matchedTransport = matchedLot.transport;
       }
 

@@ -9,6 +9,8 @@ import { formatTransportId } from '@/lib/transport-id';
 import { formatPurchaseId } from '@/lib/purchase-id';
 import { formatReceivingIdWithDate, getWarehouseId } from '@/lib/warehouse-config';
 import { formatDateDDMMYYYY } from '@/lib/date-format';
+import { downloadCsvFile, formatExcelTextCell } from '@/lib/csv-utils';
+import { doesFarmerProfileMatch } from '@/lib/farmer-profile-match';
 
 interface FinanceTruckDetailsModalProps {
   isOpen: boolean;
@@ -136,7 +138,9 @@ export default function FinanceTruckDetailsModal({
 
     purchases.forEach((p: any) => {
       const item = p.items?.[0] || {};
-      const f = p.farmerProfile || {};
+      const f = doesFarmerProfileMatch(p.farmerProfile, p.familyCode, p.village)
+        ? p.farmerProfile
+        : null;
       const pIdFormatted = formatPurchaseId(p);
       const orderDateFormatted = formatDateDDMMYYYY(p.createdAt || p.date);
 
@@ -154,31 +158,21 @@ export default function FinanceTruckDetailsModal({
         p.totalWeight || 0,
         p.netPayment || 0,
         ...(isUSD ? [((p.netPayment || 0) / rate).toFixed(2)] : []),
-        f.bankName || 'N/A',
-        f.accountNumber || 'N/A',
-        f.accountHolder || p.farmerName,
-        f.phone || 'N/A',
-        f.relationship || 'Self',
-        f.bankDocumentUrl ? 'YES' : 'NO',
+        f?.bankName || 'N/A',
+        formatExcelTextCell(f?.accountNumber, 'N/A'),
+        f ? (f.accountHolder || f.farmerName || p.farmerName) : 'N/A',
+        formatExcelTextCell(f?.phone, 'N/A'),
+        f ? (f.relationship || 'Self') : 'N/A',
+        f?.bankDocumentUrl ? 'YES' : 'NO',
         p.signatureFarmer ? 'YES' : 'NO',
       ]);
     });
 
-    const csvContent =
-      'data:text/csv;charset=utf-8,\uFEFF' +
-      rows.map((e) => e.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
-
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
     const dateStr = new Date().toISOString().split('T')[0];
     const safeTrId = transportIdFormatted.replace(/[^a-zA-Z0-9-]/g, '_');
     const exportUser = (exportUsername || transport.paidByStaffName || 'chanvoleak').replace(/[^a-zA-Z0-9-]/g, '_');
 
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `${safeTrId}_${warehouseCode}_${exportUser}_${dateStr}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    downloadCsvFile(rows, `${safeTrId}_${warehouseCode}_${exportUser}_${dateStr}.csv`);
   };
 
   return (
@@ -442,7 +436,9 @@ export default function FinanceTruckDetailsModal({
                 <tbody className="divide-y divide-white/10">
                   {purchases.map((p: any) => {
                     const item = p.items?.[0] || {};
-                    const f = p.farmerProfile || {};
+                    const f = doesFarmerProfileMatch(p.farmerProfile, p.familyCode, p.village)
+                      ? p.farmerProfile
+                      : null;
                     const pIdFormatted = formatPurchaseId(p);
 
                     return (
@@ -470,13 +466,13 @@ export default function FinanceTruckDetailsModal({
                             : `${(p.netPayment || 0).toLocaleString()} KHR`}
                         </td>
                         <td className="py-2 px-2.5 whitespace-nowrap text-[10.5px]">
-                          {f.bankName ? (
+                          {f?.bankName ? (
                             <div>
                               <div className="font-bold text-sky-300">
                                 {f.bankName} · <span className="font-mono text-slate-200">{f.accountNumber}</span>
                               </div>
                               <div className="text-[9.5px] text-slate-400">
-                                {f.accountHolder || p.farmerName} ({f.relationship || 'Self'})
+                                {f.accountHolder || f.farmerName || p.farmerName} ({f.relationship || 'Self'})
                               </div>
                             </div>
                           ) : (

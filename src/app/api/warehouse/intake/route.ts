@@ -5,6 +5,7 @@ import { db } from '@/lib/db';
 import { logAudit } from '@/lib/audit';
 import { getWarehouseId } from '@/lib/warehouse-config';
 import { processAndSaveImage } from '@/lib/image-upload-server';
+import { findFarmerProfileByCompositeKey } from '@/lib/farmer-profile-match';
 
 export async function GET() {
   try {
@@ -13,25 +14,47 @@ export async function GET() {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const intakes = await db.warehouseIntake.findMany({
-      include: {
-        transport: {
-          include: {
-            purchases: {
-              include: {
-                items: true,
+    const [intakes, farmerProfiles] = await Promise.all([
+      db.warehouseIntake.findMany({
+        include: {
+          transport: {
+            include: {
+              purchases: {
+                include: {
+                  items: true,
+                },
               },
+              lots: true,
             },
-            lots: true,
           },
         },
-      },
-      orderBy: {
-        createdAt: 'desc',
-      },
-    });
+        orderBy: {
+          createdAt: 'desc',
+        },
+      }),
+      db.farmerProfile.findMany({
+        orderBy: { updatedAt: 'desc' },
+      }),
+    ]);
 
-    return NextResponse.json(intakes);
+    const enrichedIntakes = intakes.map((intake) => ({
+      ...intake,
+      transport: intake.transport
+        ? {
+            ...intake.transport,
+            purchases: (intake.transport.purchases || []).map((purchase) => ({
+              ...purchase,
+              farmerProfile: findFarmerProfileByCompositeKey(
+                farmerProfiles,
+                purchase.familyCode,
+                purchase.village
+              ),
+            })),
+          }
+        : intake.transport,
+    }));
+
+    return NextResponse.json(enrichedIntakes);
   } catch (error) {
     console.error('Error fetching warehouse intake records:', error);
     return NextResponse.json({ error: 'Failed to fetch warehouse intake records.' }, { status: 500 });
