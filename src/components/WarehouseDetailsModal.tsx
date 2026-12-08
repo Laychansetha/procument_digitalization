@@ -1,7 +1,7 @@
 'use client';
 
-import { X, Scale, Camera, CheckCircle2, AlertTriangle, XCircle, FileSpreadsheet } from 'lucide-react';
-import { formatImageSrc } from '@/lib/image-utils';
+import { X, Scale, CheckCircle2, AlertTriangle, XCircle, FileSpreadsheet, FileText } from 'lucide-react';
+import { formatImageSrc, isPdfDocumentUrl } from '@/lib/image-utils';
 
 import RejectionHistorySection from '@/components/RejectionHistorySection';
 import { formatTransportId } from '@/lib/transport-id';
@@ -297,64 +297,70 @@ export default function WarehouseDetailsModal({
             </div>
           </div>
 
-          {/* 4. SCALE DISPLAY & TRANSPORT INVOICE PHOTOS */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-            {/* Gross Scale Photo */}
+          {/* 4. PADDY RECEIVING & MOISTURE CHECK AND WAREHOUSE RECEIPT DOCUMENTS */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            {/* Paddy Receiving and Moisture Check */}
             <div className="p-3 bg-white/5 border border-white/10 rounded-xl space-y-2">
               <span className="text-[10px] font-bold text-sky-400 uppercase flex items-center gap-1">
-                <Camera className="w-3.5 h-3.5" /> Gross Scale Display Photo
+                <FileText className="w-3.5 h-3.5" /> Paddy Receiving and Moisture Check
               </span>
               {intake.grossScalePhotoUrl ? (
-                <a href={formatImageSrc(intake.grossScalePhotoUrl)} target="_blank" rel="noreferrer">
-                  <img
-                    src={formatImageSrc(intake.grossScalePhotoUrl)}
-                    alt="Gross Weight Scale Display"
-                    className="h-28 w-full object-cover rounded-lg border border-sky-500/30 hover:opacity-90 cursor-pointer"
-                  />
-                </a>
+                isPdfDocumentUrl(intake.grossScalePhotoUrl) ? (
+                  <a
+                    href={formatImageSrc(intake.grossScalePhotoUrl)}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="h-28 w-full flex flex-col items-center justify-center gap-1.5 rounded-lg border border-red-500/30 bg-red-500/10 hover:bg-red-500/15 transition-colors text-red-300"
+                  >
+                    <FileText className="w-7 h-7 text-red-400" />
+                    <span className="font-extrabold text-xs">PDF Document Attached</span>
+                    <span className="text-[10px] underline text-slate-300">Click to Open / Download PDF</span>
+                  </a>
+                ) : (
+                  <a href={formatImageSrc(intake.grossScalePhotoUrl)} target="_blank" rel="noreferrer">
+                    <img
+                      src={formatImageSrc(intake.grossScalePhotoUrl)}
+                      alt="Paddy Receiving and Moisture Check"
+                      className="h-28 w-full object-cover rounded-lg border border-sky-500/30 hover:opacity-90 cursor-pointer"
+                    />
+                  </a>
+                )
               ) : (
                 <div className="h-28 flex items-center justify-center text-slate-500 italic text-[11px] bg-[#1e293b] rounded-lg">
-                  No Gross photo uploaded
+                  No document uploaded
                 </div>
               )}
             </div>
 
-            {/* Tare Scale Photo */}
+            {/* Warehouse Receipt */}
             <div className="p-3 bg-white/5 border border-white/10 rounded-xl space-y-2">
               <span className="text-[10px] font-bold text-sky-400 uppercase flex items-center gap-1">
-                <Camera className="w-3.5 h-3.5" /> Tare Scale Display Photo
+                <FileText className="w-3.5 h-3.5" /> Warehouse Receipt
               </span>
               {intake.tareScalePhotoUrl ? (
-                <a href={formatImageSrc(intake.tareScalePhotoUrl)} target="_blank" rel="noreferrer">
-                  <img
-                    src={formatImageSrc(intake.tareScalePhotoUrl)}
-                    alt="Tare Weight Scale Display"
-                    className="h-28 w-full object-cover rounded-lg border border-sky-500/30 hover:opacity-90 cursor-pointer"
-                  />
-                </a>
+                isPdfDocumentUrl(intake.tareScalePhotoUrl) ? (
+                  <a
+                    href={formatImageSrc(intake.tareScalePhotoUrl)}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="h-28 w-full flex flex-col items-center justify-center gap-1.5 rounded-lg border border-red-500/30 bg-red-500/10 hover:bg-red-500/15 transition-colors text-red-300"
+                  >
+                    <FileText className="w-7 h-7 text-red-400" />
+                    <span className="font-extrabold text-xs">PDF Document Attached</span>
+                    <span className="text-[10px] underline text-slate-300">Click to Open / Download PDF</span>
+                  </a>
+                ) : (
+                  <a href={formatImageSrc(intake.tareScalePhotoUrl)} target="_blank" rel="noreferrer">
+                    <img
+                      src={formatImageSrc(intake.tareScalePhotoUrl)}
+                      alt="Warehouse Receipt"
+                      className="h-28 w-full object-cover rounded-lg border border-sky-500/30 hover:opacity-90 cursor-pointer"
+                    />
+                  </a>
+                )
               ) : (
                 <div className="h-28 flex items-center justify-center text-slate-500 italic text-[11px] bg-[#1e293b] rounded-lg">
-                  No Tare photo uploaded
-                </div>
-              )}
-            </div>
-
-            {/* Truck Transport Invoice Photo */}
-            <div className="p-3 bg-white/5 border border-white/10 rounded-xl space-y-2">
-              <span className="text-[10px] font-bold text-sky-400 uppercase flex items-center gap-1">
-                <FileSpreadsheet className="w-3.5 h-3.5" /> Transport Invoice Photo
-              </span>
-              {intake.transportInvoiceUrl ? (
-                <a href={formatImageSrc(intake.transportInvoiceUrl)} target="_blank" rel="noreferrer">
-                  <img
-                    src={formatImageSrc(intake.transportInvoiceUrl)}
-                    alt="Truck Transport Invoice"
-                    className="h-28 w-full object-cover rounded-lg border border-sky-500/30 hover:opacity-90 cursor-pointer"
-                  />
-                </a>
-              ) : (
-                <div className="h-28 flex items-center justify-center text-slate-500 italic text-[11px] bg-[#1e293b] rounded-lg">
-                  No Invoice photo uploaded
+                  No document uploaded
                 </div>
               )}
             </div>

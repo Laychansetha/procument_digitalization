@@ -34,7 +34,8 @@ export async function POST(request: Request) {
     await mkdir(uploadsDir, { recursive: true });
 
     const rawExt = path.extname(file.name || '').toLowerCase();
-    const ext = ALLOWED_EXTENSIONS.has(rawExt) ? rawExt : '.jpg';
+    const fallbackExt = file.type === 'application/pdf' ? '.pdf' : '.jpg';
+    const ext = ALLOWED_EXTENSIONS.has(rawExt) ? rawExt : fallbackExt;
     const filename = `doc_${Date.now()}_${Math.random().toString(36).substring(2, 8)}${ext}`;
     const filePath = path.join(uploadsDir, filename);
 

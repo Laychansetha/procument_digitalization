@@ -32,7 +32,10 @@ export async function processAndSaveImage(
     let base64Data = trimmed;
     let ext = '.png';
 
-    if (trimmed.startsWith('data:image/')) {
+    if (trimmed.startsWith('data:application/pdf')) {
+      ext = '.pdf';
+      base64Data = trimmed.split(',')[1] || trimmed;
+    } else if (trimmed.startsWith('data:image/')) {
       const matches = trimmed.match(/^data:image\/([a-zA-Z0-9]+);base64,(.+)$/);
       if (matches && matches.length === 3) {
         const format = matches[1].toLowerCase();

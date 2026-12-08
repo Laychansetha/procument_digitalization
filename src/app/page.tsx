@@ -3,7 +3,7 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useSession, signOut } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
-import { formatImageSrc } from '@/lib/image-utils';
+import { formatImageSrc, isPdfDocumentUrl } from '@/lib/image-utils';
 import { formatDateDDMMYYYY, formatDateTimeDDMMYYYY, formatTimeHHMM } from '@/lib/date-format';
 import { downloadCsvFile, formatExcelTextCell } from '@/lib/csv-utils';
 import {
@@ -29,6 +29,7 @@ import {
   ChevronDown,
   FileSpreadsheet,
   FileStack,
+  FileText,
   Plus,
   Trash2,
   MapPin,
@@ -294,10 +295,8 @@ export default function OperationsDashboard() {
   const [whTareWeight, setWhTareWeight] = useState('');
   const [whGrossPhotoUrl, setWhGrossPhotoUrl] = useState('');
   const [whTarePhotoUrl, setWhTarePhotoUrl] = useState('');
-  const [whInvoicePhotoUrl, setWhInvoicePhotoUrl] = useState('');
   const [uploadingGrossPhoto, setUploadingGrossPhoto] = useState(false);
   const [uploadingTarePhoto, setUploadingTarePhoto] = useState(false);
-  const [uploadingInvoicePhoto, setUploadingInvoicePhoto] = useState(false);
   const [whNotes, setWhNotes] = useState('');
   const [whArrivedWarehouse, setWhArrivedWarehouse] = useState('');
   const [editingIntakeId, setEditingIntakeId] = useState<string | null>(null);
@@ -958,14 +957,13 @@ export default function OperationsDashboard() {
     }
   };
 
-  // Upload Warehouse Scale Photo (Gross, Tare, or Invoice)
-  const handleScalePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>, type: 'gross' | 'tare' | 'invoice') => {
+  // Upload Warehouse Receiving Document (Paddy Receiving & Moisture Check, or Warehouse Receipt - Image or PDF)
+  const handleScalePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>, type: 'gross' | 'tare') => {
     const file = e.target.files?.[0];
     if (!file) return;
 
     if (type === 'gross') setUploadingGrossPhoto(true);
-    else if (type === 'tare') setUploadingTarePhoto(true);
-    else setUploadingInvoicePhoto(true);
+    else setUploadingTarePhoto(true);
 
     try {
       const formData = new FormData();
@@ -979,17 +977,15 @@ export default function OperationsDashboard() {
       const data = await res.json();
       if (data.success) {
         if (type === 'gross') setWhGrossPhotoUrl(data.url);
-        else if (type === 'tare') setWhTarePhotoUrl(data.url);
-        else setWhInvoicePhotoUrl(data.url);
+        else setWhTarePhotoUrl(data.url);
       } else {
-        alert('Photo upload failed: ' + data.error);
+        alert('Document upload failed: ' + data.error);
       }
-    } catch (err) {
-      alert('Failed to upload photo.');
+    } catch {
+      alert('Failed to upload document.');
     } finally {
       if (type === 'gross') setUploadingGrossPhoto(false);
-      else if (type === 'tare') setUploadingTarePhoto(false);
-      else setUploadingInvoicePhoto(false);
+      else setUploadingTarePhoto(false);
     }
   };
 
@@ -1881,7 +1877,6 @@ export default function OperationsDashboard() {
     setWhTareWeight('');
     setWhGrossPhotoUrl('');
     setWhTarePhotoUrl('');
-    setWhInvoicePhotoUrl('');
     setWhNotes('');
     setWhArrivedWarehouse('');
   };
@@ -1901,7 +1896,6 @@ export default function OperationsDashboard() {
     setWhTareWeight(intake.warehouseTareWeight.toString());
     setWhGrossPhotoUrl(intake.grossScalePhotoUrl || '');
     setWhTarePhotoUrl(intake.tareScalePhotoUrl || '');
-    setWhInvoicePhotoUrl(intake.transportInvoiceUrl || '');
     setWhNotes(intake.notes || '');
     setWhArrivedWarehouse(intake.arrivedWarehouse ? getWarehouseId(intake.arrivedWarehouse) : '');
 
@@ -1927,7 +1921,6 @@ export default function OperationsDashboard() {
       arrivedWarehouse: getWarehouseId(whArrivedWarehouse),
       grossScalePhotoUrl: whGrossPhotoUrl,
       tareScalePhotoUrl: whTarePhotoUrl,
-      transportInvoiceUrl: whInvoicePhotoUrl,
       notes: whNotes,
       receivingStaffName: currentUserName || 'Warehouse Staff',
     };
@@ -2022,9 +2015,8 @@ export default function OperationsDashboard() {
         'Warehouse Net Weight (kg)',
         'Weight Diff (kg)',
         'Weight Diff (%)',
-        'Gross Scale Photo',
-        'Tare Scale Photo',
-        'Truck Transport Invoice Photo',
+        'Paddy Receiving & Moisture Check',
+        'Warehouse Receipt',
       ],
     ];
 
@@ -2051,7 +2043,6 @@ export default function OperationsDashboard() {
         intake.weightDiffPercent || 0,
         intake.grossScalePhotoUrl ? 'Yes' : 'No',
         intake.tareScalePhotoUrl ? 'Yes' : 'No',
-        intake.transportInvoiceUrl ? 'Yes' : 'No',
       ]);
     });
 
@@ -5759,61 +5750,66 @@ export default function OperationsDashboard() {
                   </div>
                 )}
 
-                {/* SCALE DISPLAY INDICATOR & TRANSPORT INVOICE PHOTO UPLOAD AREA */}
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-2 pt-1">
+                {/* WAREHOUSE RECEIVING DOCUMENT UPLOAD AREA (IMAGE OR PDF) */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2 pt-1">
                   <div className="p-2 bg-white/5 border border-dashed border-sky-500/30 rounded-lg space-y-1">
                     <label className="block text-[10px] font-bold text-sky-400 uppercase tracking-wider flex items-center gap-1">
-                      <Camera className="w-3 h-3" /> Upload Gross Weight Scale Display Photo
+                      <FileText className="w-3 h-3" /> Paddy Receiving and Moisture Check
+                      <span className="text-[9px] font-normal normal-case text-slate-400 ml-1">(Image / PDF)</span>
                     </label>
                     <input
                       type="file"
-                      accept="image/*"
+                      accept="image/*,application/pdf,.pdf"
                       onChange={(e) => handleScalePhotoUpload(e, 'gross')}
                       className="text-[10px] text-slate-300 file:mr-2 file:py-0.5 file:px-2 file:rounded file:border-0 file:text-[9.5px] file:font-bold file:bg-sky-500 file:text-[#0b0f19] hover:file:bg-sky-400 cursor-pointer w-full"
                     />
-                    {uploadingGrossPhoto && <div className="text-[9.5px] text-amber-400">Uploading gross scale photo...</div>}
+                    {uploadingGrossPhoto && <div className="text-[9.5px] text-amber-400">Uploading Paddy Receiving &amp; Moisture Check...</div>}
                     {whGrossPhotoUrl && (
                       <div className="flex items-center gap-1.5 pt-0.5">
-                        <img src={formatImageSrc(whGrossPhotoUrl)} alt="Gross Scale Display" className="w-7 h-7 object-cover rounded border border-sky-500/50" />
-                        <span className="text-[9.5px] text-emerald-400 font-bold">✓ Gross Photo Attached</span>
+                        {isPdfDocumentUrl(whGrossPhotoUrl) ? (
+                          <a
+                            href={formatImageSrc(whGrossPhotoUrl)}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-red-500/15 border border-red-500/40 text-red-300 hover:bg-red-500/25 text-[9.5px] font-bold"
+                          >
+                            <FileText className="w-3 h-3" /> PDF
+                          </a>
+                        ) : (
+                          <img src={formatImageSrc(whGrossPhotoUrl)} alt="Paddy Receiving and Moisture Check" className="w-7 h-7 object-cover rounded border border-sky-500/50" />
+                        )}
+                        <span className="text-[9.5px] text-emerald-400 font-bold">✓ Document Attached</span>
                       </div>
                     )}
                   </div>
 
                   <div className="p-2 bg-white/5 border border-dashed border-sky-500/30 rounded-lg space-y-1">
                     <label className="block text-[10px] font-bold text-sky-400 uppercase tracking-wider flex items-center gap-1">
-                      <Camera className="w-3 h-3" /> Upload Tare Weight Scale Display Photo
+                      <FileText className="w-3 h-3" /> Warehouse Receipt
+                      <span className="text-[9px] font-normal normal-case text-slate-400 ml-1">(Image / PDF)</span>
                     </label>
                     <input
                       type="file"
-                      accept="image/*"
+                      accept="image/*,application/pdf,.pdf"
                       onChange={(e) => handleScalePhotoUpload(e, 'tare')}
                       className="text-[10px] text-slate-300 file:mr-2 file:py-0.5 file:px-2 file:rounded file:border-0 file:text-[9.5px] file:font-bold file:bg-sky-500 file:text-[#0b0f19] hover:file:bg-sky-400 cursor-pointer w-full"
                     />
-                    {uploadingTarePhoto && <div className="text-[9.5px] text-amber-400">Uploading tare scale photo...</div>}
+                    {uploadingTarePhoto && <div className="text-[9.5px] text-amber-400">Uploading Warehouse Receipt...</div>}
                     {whTarePhotoUrl && (
                       <div className="flex items-center gap-1.5 pt-0.5">
-                        <img src={formatImageSrc(whTarePhotoUrl)} alt="Tare Scale Display" className="w-7 h-7 object-cover rounded border border-sky-500/50" />
-                        <span className="text-[9.5px] text-emerald-400 font-bold">✓ Tare Photo Attached</span>
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="p-2 bg-white/5 border border-dashed border-sky-500/30 rounded-lg space-y-1">
-                    <label className="block text-[10px] font-bold text-sky-400 uppercase tracking-wider flex items-center gap-1">
-                      <FileSpreadsheet className="w-3 h-3" /> Upload Truck Transport Invoice Photo
-                    </label>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      onChange={(e) => handleScalePhotoUpload(e, 'invoice')}
-                      className="text-[10px] text-slate-300 file:mr-2 file:py-0.5 file:px-2 file:rounded file:border-0 file:text-[9.5px] file:font-bold file:bg-sky-500 file:text-[#0b0f19] hover:file:bg-sky-400 cursor-pointer w-full"
-                    />
-                    {uploadingInvoicePhoto && <div className="text-[9.5px] text-amber-400">Uploading transport invoice photo...</div>}
-                    {whInvoicePhotoUrl && (
-                      <div className="flex items-center gap-1.5 pt-0.5">
-                        <img src={formatImageSrc(whInvoicePhotoUrl)} alt="Truck Transport Invoice" className="w-7 h-7 object-cover rounded border border-sky-500/50" />
-                        <span className="text-[9.5px] text-emerald-400 font-bold">✓ Invoice Photo Attached</span>
+                        {isPdfDocumentUrl(whTarePhotoUrl) ? (
+                          <a
+                            href={formatImageSrc(whTarePhotoUrl)}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-red-500/15 border border-red-500/40 text-red-300 hover:bg-red-500/25 text-[9.5px] font-bold"
+                          >
+                            <FileText className="w-3 h-3" /> PDF
+                          </a>
+                        ) : (
+                          <img src={formatImageSrc(whTarePhotoUrl)} alt="Warehouse Receipt" className="w-7 h-7 object-cover rounded border border-sky-500/50" />
+                        )}
+                        <span className="text-[9.5px] text-emerald-400 font-bold">✓ Document Attached</span>
                       </div>
                     )}
                   </div>
@@ -5830,7 +5826,7 @@ export default function OperationsDashboard() {
                   <Scale className="w-4 h-4" />
                   {editingIntakeId
                     ? `Update Warehouse Receiving Record (${formatReceivingIdWithDate(warehouseIntakes.find((i) => i.id === editingIntakeId) || { id: editingIntakeId })})`
-                    : 'Confirm & Save Warehouse Intake Scale Record & Photos'}
+                    : 'Confirm & Save Warehouse Intake Scale Record & Documents'}
                 </button>
               </form>
             </div>
@@ -5965,10 +5961,10 @@ export default function OperationsDashboard() {
                             <td className="py-2.5 px-3 text-center whitespace-nowrap">
                               {intake.grossScalePhotoUrl || intake.tareScalePhotoUrl ? (
                                 <span className="text-emerald-400 font-bold text-[10px] flex items-center justify-center gap-1">
-                                  <Camera className="w-3.5 h-3.5" /> 📸 Photos Attached
+                                  <FileText className="w-3.5 h-3.5" /> Docs Attached
                                 </span>
                               ) : (
-                                <span className="text-slate-500 text-[10px]">No Photos</span>
+                                <span className="text-slate-500 text-[10px]">No Docs</span>
                               )}
                             </td>
                             <td className="py-2.5 px-3 text-right space-x-1.5 whitespace-nowrap">
@@ -6186,18 +6182,25 @@ export default function OperationsDashboard() {
                             <td className="py-2.5 px-3 text-center whitespace-nowrap">
                               <div className="flex items-center justify-center gap-1.5 text-[10px]">
                                 {intake.grossScalePhotoUrl && (
-                                  <a href={intake.grossScalePhotoUrl} target="_blank" rel="noreferrer" className="px-1.5 py-0.5 bg-sky-500/20 text-sky-300 rounded font-bold hover:bg-sky-500/30">
-                                    Gross
+                                  <a
+                                    href={formatImageSrc(intake.grossScalePhotoUrl)}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="px-1.5 py-0.5 bg-sky-500/20 text-sky-300 rounded font-bold hover:bg-sky-500/30"
+                                    title="View Paddy Receiving and Moisture Check"
+                                  >
+                                    {isPdfDocumentUrl(intake.grossScalePhotoUrl) ? 'PDF: Receiving' : 'Receiving'}
                                   </a>
                                 )}
                                 {intake.tareScalePhotoUrl && (
-                                  <a href={intake.tareScalePhotoUrl} target="_blank" rel="noreferrer" className="px-1.5 py-0.5 bg-sky-500/20 text-sky-300 rounded font-bold hover:bg-sky-500/30">
-                                    Tare
-                                  </a>
-                                )}
-                                {intake.transportInvoiceUrl && (
-                                  <a href={intake.transportInvoiceUrl} target="_blank" rel="noreferrer" className="px-1.5 py-0.5 bg-emerald-500/20 text-emerald-300 rounded font-bold hover:bg-emerald-500/30">
-                                    Invoice
+                                  <a
+                                    href={formatImageSrc(intake.tareScalePhotoUrl)}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="px-1.5 py-0.5 bg-emerald-500/20 text-emerald-300 rounded font-bold hover:bg-emerald-500/30"
+                                    title="View Warehouse Receipt"
+                                  >
+                                    {isPdfDocumentUrl(intake.tareScalePhotoUrl) ? 'PDF: Receipt' : 'Receipt'}
                                   </a>
                                 )}
                               </div>

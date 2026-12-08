@@ -1,8 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { X, Scale, Camera, CheckCircle2, AlertTriangle, XCircle, FileSpreadsheet, FileStack } from 'lucide-react';
-import { formatImageSrc } from '@/lib/image-utils';
+import { X, Scale, Camera, CheckCircle2, AlertTriangle, XCircle, FileSpreadsheet, FileStack, FileText } from 'lucide-react';
+import { formatImageSrc, isPdfDocumentUrl } from '@/lib/image-utils';
 
 import RejectionHistorySection from '@/components/RejectionHistorySection';
 import { formatTransportId } from '@/lib/transport-id';
@@ -295,42 +295,42 @@ export default function FinanceTruckDetailsModal({
             )}
           </div>
 
-          {/* Scale Display Photos, Transport Invoice Document & Exchange Rate */}
+          {/* Paddy Receiving & Moisture Check, Warehouse Receipt & Exchange Rate */}
           {intake && (
-            <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <div className="px-2.5 py-1.5 bg-white/5 border border-white/10 rounded-lg space-y-0.5 flex flex-col justify-center">
-                <span className="text-[9.5px] font-bold text-sky-400 uppercase tracking-tight block truncate">Gross Scale Photo</span>
+                <span className="text-[9.5px] font-bold text-sky-400 uppercase tracking-tight block truncate">Paddy Receiving &amp; Moisture Check</span>
                 {formatImageSrc(intake.grossScalePhotoUrl) ? (
                   <a href={formatImageSrc(intake.grossScalePhotoUrl)} target="_blank" rel="noreferrer" className="text-emerald-400 font-bold underline text-[11px] flex items-center gap-1 hover:text-emerald-300 truncate">
-                    <Camera className="w-3.5 h-3.5 shrink-0" />
-                    <span className="truncate">View Gross Photo</span>
+                    {isPdfDocumentUrl(intake.grossScalePhotoUrl) ? (
+                      <FileText className="w-3.5 h-3.5 shrink-0 text-red-400" />
+                    ) : (
+                      <Camera className="w-3.5 h-3.5 shrink-0" />
+                    )}
+                    <span className="truncate">
+                      {isPdfDocumentUrl(intake.grossScalePhotoUrl) ? 'View PDF Document' : 'View Document'}
+                    </span>
                   </a>
                 ) : (
-                  <span className="text-slate-500 text-[10px] italic">No Photo Attached</span>
+                  <span className="text-slate-500 text-[10px] italic">No File Attached</span>
                 )}
               </div>
 
               <div className="px-2.5 py-1.5 bg-white/5 border border-white/10 rounded-lg space-y-0.5 flex flex-col justify-center">
-                <span className="text-[9.5px] font-bold text-sky-400 uppercase tracking-tight block truncate">Tare Scale Photo</span>
+                <span className="text-[9.5px] font-bold text-sky-400 uppercase tracking-tight block truncate">Warehouse Receipt</span>
                 {formatImageSrc(intake.tareScalePhotoUrl) ? (
                   <a href={formatImageSrc(intake.tareScalePhotoUrl)} target="_blank" rel="noreferrer" className="text-emerald-400 font-bold underline text-[11px] flex items-center gap-1 hover:text-emerald-300 truncate">
-                    <Camera className="w-3.5 h-3.5 shrink-0" />
-                    <span className="truncate">View Tare Photo</span>
+                    {isPdfDocumentUrl(intake.tareScalePhotoUrl) ? (
+                      <FileText className="w-3.5 h-3.5 shrink-0 text-red-400" />
+                    ) : (
+                      <Camera className="w-3.5 h-3.5 shrink-0" />
+                    )}
+                    <span className="truncate">
+                      {isPdfDocumentUrl(intake.tareScalePhotoUrl) ? 'View PDF Receipt' : 'View Receipt'}
+                    </span>
                   </a>
                 ) : (
-                  <span className="text-slate-500 text-[10px] italic">No Photo Attached</span>
-                )}
-              </div>
-
-              <div className="px-2.5 py-1.5 bg-white/5 border border-white/10 rounded-lg space-y-0.5 flex flex-col justify-center">
-                <span className="text-[9.5px] font-bold text-sky-400 uppercase tracking-tight block truncate">Transport Invoice</span>
-                {formatImageSrc(intake.transportInvoiceUrl) ? (
-                  <a href={formatImageSrc(intake.transportInvoiceUrl)} target="_blank" rel="noreferrer" className="text-emerald-400 font-bold underline text-[11px] flex items-center gap-1 hover:text-emerald-300 truncate">
-                    <FileSpreadsheet className="w-3.5 h-3.5 shrink-0" />
-                    <span className="truncate">View Invoice</span>
-                  </a>
-                ) : (
-                  <span className="text-slate-500 text-[10px] italic">No Invoice Attached</span>
+                  <span className="text-slate-500 text-[10px] italic">No File Attached</span>
                 )}
               </div>
 
