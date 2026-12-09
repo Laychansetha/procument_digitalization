@@ -151,7 +151,7 @@ interface PrintableSignatureProps {
 export default function PrintableSignature({
   src,
   alt,
-  className = 'max-h-[76px] max-w-[92%] h-full w-auto object-contain mx-auto',
+  className = 'max-h-[48px] max-w-[65%] h-full w-auto object-contain mx-auto',
 }: PrintableSignatureProps) {
   const formattedSrc = formatImageSrc(src);
   const [resolvedSrc, setResolvedSrc] = useState<string>(() =>
