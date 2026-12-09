@@ -7,6 +7,7 @@ import { formatTransportId } from '@/lib/transport-id';
 import { formatPurchaseId } from '@/lib/purchase-id';
 import { getWarehouseDisplay } from '@/lib/warehouse-config';
 import { formatDateTimeDDMMYYYY } from '@/lib/date-format';
+import { resolveGooName, type VillageProvinceRef } from '@/lib/goo-config';
 import PrintableSignature, { convertSignatureToDarkInk } from '@/components/PrintableSignature';
 
 export type TransportRecordFormat = 'full' | 'simplified';
@@ -15,6 +16,8 @@ interface PrintManifestModalProps {
   isOpen: boolean;
   onClose: () => void;
   transport: any;
+  villages?: VillageProvinceRef[];
+  currentUserAssignedProvinces?: string | null;
   lang?: 'en' | 'km';
   format?: TransportRecordFormat;
   onFormatChange?: (format: TransportRecordFormat) => void;
@@ -24,6 +27,8 @@ export default function PrintManifestModal({
   isOpen,
   onClose,
   transport,
+  villages = [],
+  currentUserAssignedProvinces,
   lang = 'en',
   format,
   onFormatChange,
@@ -53,6 +58,16 @@ export default function PrintManifestModal({
 
   const transportId = formatTransportId(transport);
   const purchases = transport.purchases || [];
+  const gooName = resolveGooName({
+    villageNames: [
+      ...purchases.map((p: any) => p.village),
+      ...((transport.lots || []).map((l: any) => l.village)),
+      transport.loadingLocation,
+    ],
+    villages,
+    creatorAssignedProvinces: transport.user?.assignedProvinces,
+    currentUserAssignedProvinces,
+  });
 
   return (
     <>
@@ -112,6 +127,11 @@ export default function PrintManifestModal({
               <h1 className="text-base font-black text-slate-900 tracking-wide uppercase">
                 {t.companyName}
               </h1>
+              {gooName && (
+                <p className="text-[11px] font-normal text-slate-800 tracking-wide leading-tight">
+                  {gooName}
+                </p>
+              )}
               <p className="text-sm text-slate-800 font-extrabold tracking-wide">{t.transportTitle}</p>
               <div className="flex items-center justify-center gap-4 pt-1 text-xs text-slate-700 font-semibold whitespace-nowrap">
                 <label className="inline-flex items-center gap-1.5 cursor-pointer select-none">
@@ -207,8 +227,12 @@ export default function PrintManifestModal({
               </div>
 
               <div className="flex flex-col items-center">
-                <p className="font-bold text-slate-800 text-xs mb-2">Truck Driver</p>
-                <div className="w-full h-20" />
+                <p className="font-bold text-slate-800 text-xs mb-1.5">Truck Driver</p>
+                <div className="w-full h-[84px] py-1 flex items-center justify-center">
+                  {transport.driverSignature ? (
+                    <PrintableSignature src={transport.driverSignature} alt="Driver Signature" />
+                  ) : null}
+                </div>
                 <div className="w-full border-b border-slate-400 my-1" />
                 <p className="text-[11px] text-slate-600 font-bold">{transport.driverName}</p>
                 <p className="text-[10px] text-slate-400 italic">Signature & Date</p>
@@ -227,6 +251,11 @@ export default function PrintManifestModal({
           <h1 className="text-lg font-black tracking-wide text-slate-900 uppercase">
             {t.companyName}
           </h1>
+          {gooName && (
+            <p className="text-[11px] font-normal text-slate-800 tracking-wide leading-tight">
+              {gooName}
+            </p>
+          )}
           <h2 className="text-sm font-black text-slate-800 tracking-wide">{t.transportTitle}</h2>
           <div className="flex items-center justify-center gap-4 pt-1 text-xs text-slate-800 font-bold whitespace-nowrap">
             <span className="inline-flex items-center gap-1.5">
@@ -311,14 +340,10 @@ export default function PrintManifestModal({
           </div>
 
           <div className="flex flex-col items-center">
-            <p className="font-bold text-slate-800 text-xs mb-2">Truck Driver</p>
-            <div className="w-full h-20 flex items-center justify-center">
+            <p className="font-bold text-slate-800 text-xs mb-1.5">Truck Driver</p>
+            <div className="w-full h-[84px] py-1 flex items-center justify-center">
               {transport.driverSignature ? (
-                <PrintableSignature
-                  src={transport.driverSignature}
-                  alt="Driver Signature"
-                  className="max-h-16 max-w-[160px] object-contain"
-                />
+                <PrintableSignature src={transport.driverSignature} alt="Driver Signature" />
               ) : (
                 <div className="w-full h-full" />
               )}

@@ -32,6 +32,9 @@ export async function GET(request: Request) {
         },
         lots: true,
         intake: true,
+        user: {
+          select: { assignedProvinces: true },
+        },
       },
       orderBy: {
         createdAt: 'desc',

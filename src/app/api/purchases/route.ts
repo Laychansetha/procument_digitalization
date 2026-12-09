@@ -24,6 +24,9 @@ export async function GET(request: Request) {
           transportRecord: {
             select: { id: true, status: true },
           },
+          user: {
+            select: { assignedProvinces: true },
+          },
         },
         orderBy: { createdAt: 'desc' },
       }),

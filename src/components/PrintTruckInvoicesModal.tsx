@@ -9,6 +9,7 @@ import { formatPurchaseId } from '@/lib/purchase-id';
 import { formatTransportId } from '@/lib/transport-id';
 import { formatDateTimeDDMMYYYY } from '@/lib/date-format';
 import { doesFarmerProfileMatch, findFarmerProfileByCompositeKey } from '@/lib/farmer-profile-match';
+import { resolveGooName, type VillageProvinceRef } from '@/lib/goo-config';
 import PrintableSignature, { convertSignatureToDarkInk } from '@/components/PrintableSignature';
 
 interface PrintTruckInvoicesModalProps {
@@ -16,6 +17,8 @@ interface PrintTruckInvoicesModalProps {
   onClose: () => void;
   truckData: any;
   farmerProfiles?: any[];
+  villages?: VillageProvinceRef[];
+  currentUserAssignedProvinces?: string | null;
   lang?: 'en' | 'km';
 }
 
@@ -24,6 +27,8 @@ export default function PrintTruckInvoicesModal({
   onClose,
   truckData,
   farmerProfiles = [],
+  villages = [],
+  currentUserAssignedProvinces,
   lang = 'en',
 }: PrintTruckInvoicesModalProps) {
   // Blank lines by default for physical wet-ink signing
@@ -134,11 +139,23 @@ export default function PrintTruckInvoicesModal({
           : 'N/A'
       : 'N/A';
 
+    const gooName = resolveGooName({
+      villageNames: [purchase.village, transport.loadingLocation],
+      villages,
+      creatorAssignedProvinces: purchase.user?.assignedProvinces || transport.user?.assignedProvinces,
+      currentUserAssignedProvinces,
+    });
+
     if (isPrintVariant) {
       return (
         <div key={purchase.id || index} className="official-print-page font-sans text-slate-900 bg-white">
           {/* Header: Farmer Information */}
           <div className="text-center border-b-2 border-slate-900 pb-3 mb-4 space-y-1">
+            {gooName && (
+              <p className="text-[11px] font-normal text-slate-800 tracking-wide leading-tight">
+                {gooName}
+              </p>
+            )}
             <p className="text-base font-black tracking-wide text-slate-900">
               <span className="text-slate-700 font-bold">{t.familyCode}</span>{' '}
               <span className="text-emerald-800">{purchase.familyCode}</span>
@@ -258,8 +275,8 @@ export default function PrintTruckInvoicesModal({
           {/* Dual Signatures */}
           <div className="grid grid-cols-2 gap-8 pt-6 border-t-2 border-slate-300 text-center avoid-break">
             <div className="flex flex-col items-center">
-              <p className="font-bold text-slate-800 text-xs mb-2">{t.farmerSignature}</p>
-              <div className="w-full h-20 flex items-end justify-center">
+              <p className="font-bold text-slate-800 text-xs mb-1.5">{t.farmerSignature}</p>
+              <div className="w-full h-[84px] py-1 flex items-center justify-center">
                 {farmerSigSrc ? (
                   <PrintableSignature src={farmerSigSrc} alt="Farmer Signature" />
                 ) : null}
@@ -270,8 +287,8 @@ export default function PrintTruckInvoicesModal({
             </div>
 
             <div className="flex flex-col items-center">
-              <p className="font-bold text-slate-800 text-xs mb-2">{t.staffSignature}</p>
-              <div className="w-full h-20 flex items-end justify-center">
+              <p className="font-bold text-slate-800 text-xs mb-1.5">{t.staffSignature}</p>
+              <div className="w-full h-[84px] py-1 flex items-center justify-center">
                 {staffSigSrc ? (
                   <PrintableSignature src={staffSigSrc} alt="Staff Signature" />
                 ) : null}
@@ -304,6 +321,11 @@ export default function PrintTruckInvoicesModal({
       >
         {/* Header: Farmer Information */}
         <div className="text-center border-b border-slate-300 pb-3 space-y-1">
+          {gooName && (
+            <p className="text-[11px] font-normal text-slate-800 tracking-wide leading-tight">
+              {gooName}
+            </p>
+          )}
           <p className="text-sm font-black text-slate-900 tracking-wide">
             <span className="text-slate-600 font-bold">{t.familyCode}</span>{' '}
             <span className="text-emerald-700">{purchase.familyCode}</span>
@@ -425,8 +447,8 @@ export default function PrintTruckInvoicesModal({
         {/* Dual Signatures Block */}
         <div className="grid grid-cols-2 gap-8 pt-4 border-t border-slate-300 text-center">
           <div className="flex flex-col items-center">
-            <p className="font-bold text-slate-800 text-xs mb-2">{t.farmerSignature}</p>
-            <div className="w-full h-20 flex items-end justify-center">
+            <p className="font-bold text-slate-800 text-xs mb-1.5">{t.farmerSignature}</p>
+            <div className="w-full h-[84px] py-1 flex items-center justify-center">
               {farmerSigSrc ? (
                 <PrintableSignature src={farmerSigSrc} alt="Farmer Signature" />
               ) : null}
@@ -437,8 +459,8 @@ export default function PrintTruckInvoicesModal({
           </div>
 
           <div className="flex flex-col items-center">
-            <p className="font-bold text-slate-800 text-xs mb-2">{t.staffSignature}</p>
-            <div className="w-full h-20 flex items-end justify-center">
+            <p className="font-bold text-slate-800 text-xs mb-1.5">{t.staffSignature}</p>
+            <div className="w-full h-[84px] py-1 flex items-center justify-center">
               {staffSigSrc ? (
                 <PrintableSignature src={staffSigSrc} alt="Staff Signature" />
               ) : null}

@@ -22,9 +22,15 @@ export async function GET() {
         purchases: {
           include: {
             items: true,
+            user: {
+              select: { assignedProvinces: true },
+            },
           },
         },
         lots: true,
+        user: {
+          select: { assignedProvinces: true },
+        },
       },
       orderBy: {
         createdAt: 'desc',

@@ -2979,6 +2979,8 @@ export default function OperationsDashboard() {
                 )
               : null
           }
+          villages={villages}
+          currentUserAssignedProvinces={(session?.user as { assignedProvinces?: string })?.assignedProvinces}
         />
 
         <PurchaseSelectorModal
@@ -3001,6 +3003,8 @@ export default function OperationsDashboard() {
           isOpen={Boolean(selectedTransportForPrint)}
           onClose={() => setSelectedTransportForPrint(null)}
           transport={selectedTransportForPrint}
+          villages={villages}
+          currentUserAssignedProvinces={(session?.user as { assignedProvinces?: string })?.assignedProvinces}
           format={transportRecordFormat}
           onFormatChange={setTransportRecordFormat}
         />
@@ -3055,6 +3059,8 @@ export default function OperationsDashboard() {
           onClose={() => setSelectedFinanceTruckForInvoices(null)}
           truckData={selectedFinanceTruckForInvoices}
           farmerProfiles={farmerProfiles}
+          villages={villages}
+          currentUserAssignedProvinces={(session?.user as { assignedProvinces?: string })?.assignedProvinces}
         />
 
         <RejectionModal

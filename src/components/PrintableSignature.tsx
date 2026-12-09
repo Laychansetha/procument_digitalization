@@ -9,7 +9,8 @@ const inFlightConversions = new Map<string, Promise<string>>();
 /**
  * Converts a transparent signature PNG (e.g., white ink from Mobile Field App
  * or light emerald ink from Web SignaturePad) into crisp dark ink (#0f172a)
- * for display and printing on white paper.
+ * and trims empty transparent whitespace around the strokes so the signature
+ * fills the printed signature box clearly while preserving its original aspect ratio.
  *
  * Non-transparent (opaque background) images are left untouched.
  */
@@ -59,24 +60,67 @@ export function convertSignatureToDarkInk(rawSrc?: string | null): Promise<strin
         }
 
         ctx.drawImage(img, 0, 0, w, h);
+        const imageData = ctx.getImageData(0, 0, w, h);
+        const data = imageData.data;
 
-        // Safety check: only recolor transparent-background PNG signatures.
-        // If all 4 corners are fully opaque, keep the original image unchanged.
-        const corners = [
-          ctx.getImageData(0, 0, 1, 1).data[3],
-          ctx.getImageData(w - 1, 0, 1, 1).data[3],
-          ctx.getImageData(0, h - 1, 1, 1).data[3],
-          ctx.getImageData(w - 1, h - 1, 1, 1).data[3],
+        // Safety check: only process transparent-background PNG signatures.
+        const cornerOffsets = [
+          0,
+          (w - 1) * 4,
+          (h - 1) * w * 4,
+          ((h - 1) * w + (w - 1)) * 4,
         ];
-        const hasTransparentBackground = corners.some((alpha) => alpha <= 240);
+        const hasTransparentBackground = cornerOffsets.some((idx) => data[idx + 3] <= 240);
         if (!hasTransparentBackground) {
           finish(src);
           return;
         }
 
+        // Find tight bounding box of non-transparent signature ink pixels
+        let minX = w;
+        let minY = h;
+        let maxX = -1;
+        let maxY = -1;
+
+        for (let y = 0; y < h; y++) {
+          const rowOffset = y * w * 4;
+          for (let x = 0; x < w; x++) {
+            const alpha = data[rowOffset + x * 4 + 3];
+            if (alpha > 12) {
+              if (x < minX) minX = x;
+              if (x > maxX) maxX = x;
+              if (y < minY) minY = y;
+              if (y > maxY) maxY = y;
+            }
+          }
+        }
+
+        // Recolor all ink strokes to crisp dark ink (#0f172a) preserving anti-aliased alpha
         ctx.globalCompositeOperation = 'source-in';
         ctx.fillStyle = '#0f172a';
         ctx.fillRect(0, 0, w, h);
+
+        // If ink strokes were found, crop tightly around them with a small margin
+        if (maxX >= minX && maxY >= minY) {
+          const pad = Math.max(4, Math.round(Math.min(w, h) * 0.02));
+          const cropX = Math.max(0, minX - pad);
+          const cropY = Math.max(0, minY - pad);
+          const cropW = Math.min(w - cropX, maxX - minX + 1 + pad * 2);
+          const cropH = Math.min(h - cropY, maxY - minY + 1 + pad * 2);
+
+          const trimmedCanvas = document.createElement('canvas');
+          trimmedCanvas.width = cropW;
+          trimmedCanvas.height = cropH;
+          const trimmedCtx = trimmedCanvas.getContext('2d');
+          if (trimmedCtx) {
+            trimmedCtx.imageSmoothingEnabled = true;
+            trimmedCtx.imageSmoothingQuality = 'high';
+            trimmedCtx.drawImage(canvas, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH);
+            const trimmedDataUrl = trimmedCanvas.toDataURL('image/png');
+            finish(trimmedDataUrl || src);
+            return;
+          }
+        }
 
         const dataUrl = canvas.toDataURL('image/png');
         finish(dataUrl || src);
@@ -107,7 +151,7 @@ interface PrintableSignatureProps {
 export default function PrintableSignature({
   src,
   alt,
-  className = 'h-full object-contain mx-auto',
+  className = 'max-h-[76px] max-w-[92%] h-full w-auto object-contain mx-auto',
 }: PrintableSignatureProps) {
   const formattedSrc = formatImageSrc(src);
   const [resolvedSrc, setResolvedSrc] = useState<string>(() =>

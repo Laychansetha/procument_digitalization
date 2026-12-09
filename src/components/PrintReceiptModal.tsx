@@ -5,6 +5,7 @@ import { getReportTranslation } from '@/lib/report-translations';
 import { formatPurchaseId } from '@/lib/purchase-id';
 import { formatDateTimeDDMMYYYY } from '@/lib/date-format';
 import { doesFarmerProfileMatch } from '@/lib/farmer-profile-match';
+import { resolveGooName, type VillageProvinceRef } from '@/lib/goo-config';
 import PrintableSignature, { convertSignatureToDarkInk } from '@/components/PrintableSignature';
 
 interface PrintReceiptModalProps {
@@ -12,6 +13,8 @@ interface PrintReceiptModalProps {
   onClose: () => void;
   purchase: any;
   farmerProfile?: any;
+  villages?: VillageProvinceRef[];
+  currentUserAssignedProvinces?: string | null;
   lang?: 'en' | 'km';
 }
 
@@ -20,6 +23,8 @@ export default function PrintReceiptModal({
   onClose,
   purchase,
   farmerProfile,
+  villages = [],
+  currentUserAssignedProvinces,
   lang = 'en',
 }: PrintReceiptModalProps) {
   if (!isOpen || !purchase) return null;
@@ -62,6 +67,12 @@ export default function PrintReceiptModal({
   };
 
   const receiptId = formatPurchaseId(purchase);
+  const gooName = resolveGooName({
+    villageNames: [purchase.village],
+    villages,
+    creatorAssignedProvinces: purchase.user?.assignedProvinces,
+    currentUserAssignedProvinces,
+  });
 
   return (
     <>
@@ -88,6 +99,11 @@ export default function PrintReceiptModal({
           <div className="p-6 overflow-y-auto space-y-4 text-xs font-sans">
             {/* Header: Farmer Information */}
             <div className="text-center border-b border-slate-300 pb-3 space-y-1">
+              {gooName && (
+                <p className="text-[11px] font-normal text-slate-800 tracking-wide leading-tight">
+                  {gooName}
+                </p>
+              )}
               <p className="text-sm font-black text-slate-900 tracking-wide">
                 <span className="text-slate-600 font-bold">{t.familyCode}</span>{' '}
                 <span className="text-emerald-700">{purchase.familyCode}</span>
@@ -207,8 +223,8 @@ export default function PrintReceiptModal({
             {/* Dual Signatures Block */}
             <div className="grid grid-cols-2 gap-8 pt-4 border-t border-slate-300 text-center">
               <div className="flex flex-col items-center">
-                <p className="font-bold text-slate-800 text-xs mb-2">{t.farmerSignature}</p>
-                <div className="w-full h-20 flex items-end justify-center">
+                <p className="font-bold text-slate-800 text-xs mb-1.5">{t.farmerSignature}</p>
+                <div className="w-full h-[84px] py-1 flex items-center justify-center">
                   <PrintableSignature src={purchase.signatureFarmer} alt="Farmer Signature" />
                 </div>
                 <div className="w-full border-b border-slate-400 my-1" />
@@ -217,8 +233,8 @@ export default function PrintReceiptModal({
               </div>
 
               <div className="flex flex-col items-center">
-                <p className="font-bold text-slate-800 text-xs mb-2">{t.staffSignature}</p>
-                <div className="w-full h-20 flex items-end justify-center">
+                <p className="font-bold text-slate-800 text-xs mb-1.5">{t.staffSignature}</p>
+                <div className="w-full h-[84px] py-1 flex items-center justify-center">
                   <PrintableSignature src={purchase.signatureStaff} alt="Staff Signature" />
                 </div>
                 <div className="w-full border-b border-slate-400 my-1" />
@@ -234,6 +250,11 @@ export default function PrintReceiptModal({
       <div className="official-print-document hidden print:block w-full bg-white text-slate-900 font-sans p-2">
         {/* Header: Farmer Information */}
         <div className="text-center border-b-2 border-slate-900 pb-3 mb-4 space-y-1">
+          {gooName && (
+            <p className="text-[11px] font-normal text-slate-800 tracking-wide leading-tight">
+              {gooName}
+            </p>
+          )}
           <p className="text-base font-black tracking-wide text-slate-900">
             <span className="text-slate-700 font-bold">{t.familyCode}</span>{' '}
             <span className="text-emerald-800">{purchase.familyCode}</span>
@@ -349,8 +370,8 @@ export default function PrintReceiptModal({
         {/* Dual Signatures */}
         <div className="grid grid-cols-2 gap-8 pt-6 border-t-2 border-slate-300 text-center avoid-break">
           <div className="flex flex-col items-center">
-            <p className="font-bold text-slate-800 text-xs mb-2">{t.farmerSignature}</p>
-            <div className="w-full h-20 flex items-end justify-center">
+            <p className="font-bold text-slate-800 text-xs mb-1.5">{t.farmerSignature}</p>
+            <div className="w-full h-[84px] py-1 flex items-center justify-center">
               <PrintableSignature src={purchase.signatureFarmer} alt="Farmer Signature" />
             </div>
             <div className="w-full border-b border-slate-400 my-1" />
@@ -359,8 +380,8 @@ export default function PrintReceiptModal({
           </div>
 
           <div className="flex flex-col items-center">
-            <p className="font-bold text-slate-800 text-xs mb-2">{t.staffSignature}</p>
-            <div className="w-full h-20 flex items-end justify-center">
+            <p className="font-bold text-slate-800 text-xs mb-1.5">{t.staffSignature}</p>
+            <div className="w-full h-[84px] py-1 flex items-center justify-center">
               <PrintableSignature src={purchase.signatureStaff} alt="Staff Signature" />
             </div>
             <div className="w-full border-b border-slate-400 my-1" />
