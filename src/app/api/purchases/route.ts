@@ -7,6 +7,7 @@ import { getAllowedVillagesForSession, isVillageAuthorized } from '@/lib/provinc
 import { generatePurchaseId } from '@/lib/purchase-id';
 import { logAudit } from '@/lib/audit';
 import { rejectIfObserver } from '@/lib/observer-guard';
+import { findFarmerProfileByCompositeKey } from '@/lib/farmer-profile-match';
 
 export async function GET(request: Request) {
   try {
@@ -15,17 +16,32 @@ export async function GET(request: Request) {
 
     const whereClause = allowedVillages !== null ? { village: { in: allowedVillages } } : {};
 
-    const purchases = await db.purchaseRecord.findMany({
-      where: whereClause,
-      include: {
-        items: true,
-        transportRecord: {
-          select: { id: true, status: true },
+    const [purchases, farmerProfiles] = await Promise.all([
+      db.purchaseRecord.findMany({
+        where: whereClause,
+        include: {
+          items: true,
+          transportRecord: {
+            select: { id: true, status: true },
+          },
         },
-      },
-      orderBy: { createdAt: 'desc' },
-    });
-    return NextResponse.json(purchases);
+        orderBy: { createdAt: 'desc' },
+      }),
+      db.farmerProfile.findMany({
+        orderBy: { updatedAt: 'desc' },
+      }),
+    ]);
+
+    const enrichedPurchases = purchases.map((purchase) => ({
+      ...purchase,
+      farmerProfile: findFarmerProfileByCompositeKey(
+        farmerProfiles,
+        purchase.familyCode,
+        purchase.village
+      ),
+    }));
+
+    return NextResponse.json(enrichedPurchases);
   } catch (error) {
     console.error('Error fetching purchases:', error);
     return NextResponse.json({ error: 'Failed to fetch purchase records.' }, { status: 500 });

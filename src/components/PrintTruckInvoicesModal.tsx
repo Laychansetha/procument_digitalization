@@ -8,11 +8,13 @@ import { getReportTranslation } from '@/lib/report-translations';
 import { formatPurchaseId } from '@/lib/purchase-id';
 import { formatTransportId } from '@/lib/transport-id';
 import { formatDateTimeDDMMYYYY } from '@/lib/date-format';
+import { doesFarmerProfileMatch, findFarmerProfileByCompositeKey } from '@/lib/farmer-profile-match';
 
 interface PrintTruckInvoicesModalProps {
   isOpen: boolean;
   onClose: () => void;
   truckData: any;
+  farmerProfiles?: any[];
   lang?: 'en' | 'km';
 }
 
@@ -20,6 +22,7 @@ export default function PrintTruckInvoicesModal({
   isOpen,
   onClose,
   truckData,
+  farmerProfiles = [],
   lang = 'en',
 }: PrintTruckInvoicesModalProps) {
   // Blank lines by default for physical wet-ink signing
@@ -127,6 +130,28 @@ export default function PrintTruckInvoicesModal({
     const farmerSigSrc = includeDigitalSignatures ? formatImageSrc(purchase.signatureFarmer) : '';
     const staffSigSrc = includeDigitalSignatures ? formatImageSrc(purchase.signatureStaff) : '';
 
+    const matchedProfile = doesFarmerProfileMatch(purchase.farmerProfile, purchase.familyCode, purchase.village)
+      ? purchase.farmerProfile
+      : findFarmerProfileByCompositeKey(farmerProfiles, purchase.familyCode, purchase.village);
+
+    const isCashProfile = matchedProfile?.paymentMethod === 'Cash';
+    const bankNameDisplay = matchedProfile
+      ? isCashProfile
+        ? 'Cash'
+        : matchedProfile.bankName || 'N/A'
+      : 'N/A';
+    const accountHolderDisplay = matchedProfile
+      ? matchedProfile.accountHolder || matchedProfile.farmerName || purchase.farmerName || 'N/A'
+      : 'N/A';
+    const rawAccountNumber = String(matchedProfile?.accountNumber ?? '').trim();
+    const accountNumberDisplay = matchedProfile
+      ? isCashProfile
+        ? 'Cash'
+        : rawAccountNumber && rawAccountNumber !== '—' && rawAccountNumber !== '-'
+          ? rawAccountNumber
+          : 'N/A'
+      : 'N/A';
+
     if (isPrintVariant) {
       return (
         <div key={purchase.id || index} className="official-print-page font-sans text-slate-900 bg-white">
@@ -209,7 +234,7 @@ export default function PrintTruckInvoicesModal({
           </table>
 
           {/* Financial Summary */}
-          <div className="max-w-xs ml-auto space-y-1 text-xs mb-6">
+          <div className="max-w-xs ml-auto space-y-1 text-xs mb-4">
             <div className="flex justify-between py-1 border-b border-slate-200">
               <span className="text-slate-700">{t.grossPaddyValue}</span>
               <span className="font-mono font-bold text-slate-900">{totalPayment.toLocaleString()} KHR</span>
@@ -221,6 +246,27 @@ export default function PrintTruckInvoicesModal({
             <div className="flex justify-between py-2 border-t-2 border-slate-900 font-extrabold text-sm text-slate-900">
               <span>{t.netPaymentToFarmer}</span>
               <span className="font-mono">{netPayment.toLocaleString()} KHR</span>
+            </div>
+          </div>
+
+          {/* Payment Bank Details */}
+          <div className="bg-slate-50 border border-slate-300 rounded-lg px-3.5 py-2.5 mb-4 text-xs avoid-break">
+            <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-600 mb-1.5">
+              Payment Bank Details
+            </p>
+            <div className="grid grid-cols-3 gap-4">
+              <div>
+                <span className="text-[10px] text-slate-600 block">Bank Name</span>
+                <span className="font-bold text-slate-900">{bankNameDisplay}</span>
+              </div>
+              <div>
+                <span className="text-[10px] text-slate-600 block">Account Holder Name</span>
+                <span className="font-bold text-slate-900">{accountHolderDisplay}</span>
+              </div>
+              <div>
+                <span className="text-[10px] text-slate-600 block">Bank Account Number</span>
+                <span className="font-mono font-bold text-slate-900">{accountNumberDisplay}</span>
+              </div>
             </div>
           </div>
 
@@ -382,6 +428,27 @@ export default function PrintTruckInvoicesModal({
           <div className="flex justify-between py-1.5 border-t-2 border-slate-900 font-extrabold text-sm text-emerald-800">
             <span>{t.netPaymentToFarmer}</span>
             <span className="font-mono">{netPayment.toLocaleString()} KHR</span>
+          </div>
+        </div>
+
+        {/* Payment Bank Details */}
+        <div className="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs">
+          <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 mb-1.5">
+            Payment Bank Details
+          </p>
+          <div className="grid grid-cols-3 gap-3">
+            <div>
+              <span className="text-[10px] text-slate-500 block">Bank Name</span>
+              <span className="font-bold text-slate-900">{bankNameDisplay}</span>
+            </div>
+            <div>
+              <span className="text-[10px] text-slate-500 block">Account Holder Name</span>
+              <span className="font-bold text-slate-900">{accountHolderDisplay}</span>
+            </div>
+            <div>
+              <span className="text-[10px] text-slate-500 block">Bank Account Number</span>
+              <span className="font-mono font-bold text-slate-900">{accountNumberDisplay}</span>
+            </div>
           </div>
         </div>
 

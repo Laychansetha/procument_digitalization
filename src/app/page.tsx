@@ -2970,6 +2970,15 @@ export default function OperationsDashboard() {
           isOpen={Boolean(selectedPurchaseForPrint)}
           onClose={() => setSelectedPurchaseForPrint(null)}
           purchase={selectedPurchaseForPrint}
+          farmerProfile={
+            selectedPurchaseForPrint
+              ? findFarmerProfileByCompositeKey(
+                  farmerProfiles,
+                  selectedPurchaseForPrint.familyCode,
+                  selectedPurchaseForPrint.village
+                )
+              : null
+          }
         />
 
         <PurchaseSelectorModal
@@ -3045,6 +3054,7 @@ export default function OperationsDashboard() {
           isOpen={Boolean(selectedFinanceTruckForInvoices)}
           onClose={() => setSelectedFinanceTruckForInvoices(null)}
           truckData={selectedFinanceTruckForInvoices}
+          farmerProfiles={farmerProfiles}
         />
 
         <RejectionModal

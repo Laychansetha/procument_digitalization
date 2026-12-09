@@ -5,20 +5,52 @@ import { formatImageSrc } from '@/lib/image-utils';
 import { getReportTranslation } from '@/lib/report-translations';
 import { formatPurchaseId } from '@/lib/purchase-id';
 import { formatDateTimeDDMMYYYY } from '@/lib/date-format';
+import { doesFarmerProfileMatch } from '@/lib/farmer-profile-match';
 
 interface PrintReceiptModalProps {
   isOpen: boolean;
   onClose: () => void;
   purchase: any;
+  farmerProfile?: any;
   lang?: 'en' | 'km';
 }
 
-export default function PrintReceiptModal({ isOpen, onClose, purchase, lang = 'en' }: PrintReceiptModalProps) {
+export default function PrintReceiptModal({
+  isOpen,
+  onClose,
+  purchase,
+  farmerProfile,
+  lang = 'en',
+}: PrintReceiptModalProps) {
   if (!isOpen || !purchase) return null;
 
   const t = getReportTranslation(lang);
   const item = purchase.items?.[0] || {};
   const sacksCount = item.sacks || 0;
+
+  const matchedProfile = doesFarmerProfileMatch(purchase.farmerProfile, purchase.familyCode, purchase.village)
+    ? purchase.farmerProfile
+    : doesFarmerProfileMatch(farmerProfile, purchase.familyCode, purchase.village)
+      ? farmerProfile
+      : null;
+
+  const isCashProfile = matchedProfile?.paymentMethod === 'Cash';
+  const bankNameDisplay = matchedProfile
+    ? isCashProfile
+      ? 'Cash'
+      : matchedProfile.bankName || 'N/A'
+    : 'N/A';
+  const accountHolderDisplay = matchedProfile
+    ? matchedProfile.accountHolder || matchedProfile.farmerName || purchase.farmerName || 'N/A'
+    : 'N/A';
+  const rawAccountNumber = String(matchedProfile?.accountNumber ?? '').trim();
+  const accountNumberDisplay = matchedProfile
+    ? isCashProfile
+      ? 'Cash'
+      : rawAccountNumber && rawAccountNumber !== '—' && rawAccountNumber !== '-'
+        ? rawAccountNumber
+        : 'N/A'
+    : 'N/A';
 
   const handlePrint = () => {
     window.print();
@@ -143,6 +175,27 @@ export default function PrintReceiptModal({ isOpen, onClose, purchase, lang = 'e
               </div>
             </div>
 
+            {/* Payment Bank Details */}
+            <div className="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs">
+              <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 mb-1.5">
+                Payment Bank Details
+              </p>
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <span className="text-[10px] text-slate-500 block">Bank Name</span>
+                  <span className="font-bold text-slate-900">{bankNameDisplay}</span>
+                </div>
+                <div>
+                  <span className="text-[10px] text-slate-500 block">Account Holder Name</span>
+                  <span className="font-bold text-slate-900">{accountHolderDisplay}</span>
+                </div>
+                <div>
+                  <span className="text-[10px] text-slate-500 block">Bank Account Number</span>
+                  <span className="font-mono font-bold text-slate-900">{accountNumberDisplay}</span>
+                </div>
+              </div>
+            </div>
+
             {/* Organic Certification Declaration */}
             <div className="flex items-center justify-center gap-2 bg-emerald-50/70 border border-emerald-200 rounded-lg px-3 py-2 text-[11px] text-emerald-950">
               <ShieldCheck className="w-4 h-4 text-emerald-700 shrink-0" />
@@ -256,7 +309,7 @@ export default function PrintReceiptModal({ isOpen, onClose, purchase, lang = 'e
         </table>
 
         {/* Financial Summary */}
-        <div className="max-w-xs ml-auto space-y-1 text-xs mb-6">
+        <div className="max-w-xs ml-auto space-y-1 text-xs mb-4">
           <div className="flex justify-between py-1 border-b border-slate-200">
             <span className="text-slate-700">{t.grossPaddyValue}</span>
             <span className="font-mono font-bold text-slate-900">{purchase.totalPayment.toLocaleString()} KHR</span>
@@ -268,6 +321,27 @@ export default function PrintReceiptModal({ isOpen, onClose, purchase, lang = 'e
           <div className="flex justify-between py-2 border-t-2 border-slate-900 font-extrabold text-sm text-slate-900">
             <span>{t.netPaymentToFarmer}</span>
             <span className="font-mono">{purchase.netPayment.toLocaleString()} KHR</span>
+          </div>
+        </div>
+
+        {/* Payment Bank Details */}
+        <div className="bg-slate-50 border border-slate-300 rounded-lg px-3.5 py-2.5 mb-4 text-xs avoid-break">
+          <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-600 mb-1.5">
+            Payment Bank Details
+          </p>
+          <div className="grid grid-cols-3 gap-4">
+            <div>
+              <span className="text-[10px] text-slate-600 block">Bank Name</span>
+              <span className="font-bold text-slate-900">{bankNameDisplay}</span>
+            </div>
+            <div>
+              <span className="text-[10px] text-slate-600 block">Account Holder Name</span>
+              <span className="font-bold text-slate-900">{accountHolderDisplay}</span>
+            </div>
+            <div>
+              <span className="text-[10px] text-slate-600 block">Bank Account Number</span>
+              <span className="font-mono font-bold text-slate-900">{accountNumberDisplay}</span>
+            </div>
           </div>
         </div>
 
