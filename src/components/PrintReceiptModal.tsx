@@ -229,7 +229,6 @@ export default function PrintReceiptModal({
                 </div>
                 <div className="w-full border-b border-slate-400 my-1" />
                 <p className="text-[11px] text-slate-700 font-bold">{purchase.farmerName}</p>
-                <p className="text-[10px] text-slate-400 italic">Signature & Date</p>
               </div>
 
               <div className="flex flex-col items-center">
@@ -239,7 +238,6 @@ export default function PrintReceiptModal({
                 </div>
                 <div className="w-full border-b border-slate-400 my-1" />
                 <p className="text-[11px] text-slate-700 font-bold">{purchase.purchasingStaffName || 'Field Inspector'}</p>
-                <p className="text-[10px] text-slate-400 italic">Signature & Date</p>
               </div>
             </div>
           </div>
@@ -376,7 +374,6 @@ export default function PrintReceiptModal({
             </div>
             <div className="w-full border-b border-slate-400 my-1" />
             <p className="text-[11px] text-slate-700 font-bold">{purchase.farmerName}</p>
-            <p className="text-[10px] text-slate-500 italic">Signature & Date</p>
           </div>
 
           <div className="flex flex-col items-center">
@@ -386,7 +383,6 @@ export default function PrintReceiptModal({
             </div>
             <div className="w-full border-b border-slate-400 my-1" />
             <p className="text-[11px] text-slate-700 font-bold">{purchase.purchasingStaffName || 'Field Inspector'}</p>
-            <p className="text-[10px] text-slate-500 italic">Signature & Date</p>
           </div>
         </div>
       </div>

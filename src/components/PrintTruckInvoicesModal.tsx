@@ -283,7 +283,6 @@ export default function PrintTruckInvoicesModal({
               </div>
               <div className="w-full border-b border-slate-400 my-1" />
               <p className="text-[11px] text-slate-700 font-bold">{purchase.farmerName}</p>
-              <p className="text-[10px] text-slate-500 italic">Signature &amp; Date</p>
             </div>
 
             <div className="flex flex-col items-center">
@@ -295,12 +294,11 @@ export default function PrintTruckInvoicesModal({
               </div>
               <div className="w-full border-b border-slate-400 my-1" />
               <p className="text-[11px] text-slate-700 font-bold">{purchase.purchasingStaffName || 'Field Inspector'}</p>
-              <p className="text-[10px] text-slate-500 italic">Signature &amp; Date</p>
             </div>
           </div>
 
-          {/* Subtle Truck Reference Footer */}
-          <div className="mt-6 pt-2 border-t border-slate-200 flex items-center justify-between text-[10px] text-slate-500 font-mono">
+          {/* Subtle Truck Reference Footer (pinned to bottom of A4 page) */}
+          <div className="mt-auto pt-2.5 border-t border-slate-200 flex items-center justify-between text-[10px] text-slate-500 font-mono">
             <span>
               Transport ID: {transportIdFormatted}
               {transport.plateNumber ? ` · Plate: ${transport.plateNumber}` : ''}
@@ -455,7 +453,6 @@ export default function PrintTruckInvoicesModal({
             </div>
             <div className="w-full border-b border-slate-400 my-1" />
             <p className="text-[11px] text-slate-700 font-bold">{purchase.farmerName}</p>
-            <p className="text-[10px] text-slate-400 italic">Signature &amp; Date</p>
           </div>
 
           <div className="flex flex-col items-center">
@@ -467,7 +464,6 @@ export default function PrintTruckInvoicesModal({
             </div>
             <div className="w-full border-b border-slate-400 my-1" />
             <p className="text-[11px] text-slate-700 font-bold">{purchase.purchasingStaffName || 'Field Inspector'}</p>
-            <p className="text-[10px] text-slate-400 italic">Signature &amp; Date</p>
           </div>
         </div>
 

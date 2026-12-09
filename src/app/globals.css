@@ -119,6 +119,9 @@ body {
   .official-print-page {
     box-sizing: border-box !important;
     width: 100% !important;
+    min-height: 295mm !important;
+    display: flex !important;
+    flex-direction: column !important;
     padding: 12mm 15mm 12mm 15mm !important;
     margin: 0 !important;
     background: #ffffff !important;

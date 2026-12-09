@@ -85,7 +85,7 @@ export const reportTranslations: Record<SupportedLanguage, ReportTranslationDict
     seedDeduction: 'Seed Repayment Deduction',
     netPaymentToFarmer: 'NET PAYMENT TO FARMER:',
     farmerSignature: 'Farmer Signature (Seller)',
-    staffSignature: 'Purchasing Staff Signature',
+    staffSignature: 'Purchase Staff',
 
     transportId: 'Transport ID:',
     truckPlate: 'Truck Plate Number:',
