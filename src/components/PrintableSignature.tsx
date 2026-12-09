@@ -1,0 +1,154 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { formatImageSrc } from '@/lib/image-utils';
+
+const darkInkCache = new Map<string, string>();
+const inFlightConversions = new Map<string, Promise<string>>();
+
+/**
+ * Converts a transparent signature PNG (e.g., white ink from Mobile Field App
+ * or light emerald ink from Web SignaturePad) into crisp dark ink (#0f172a)
+ * for display and printing on white paper.
+ *
+ * Non-transparent (opaque background) images are left untouched.
+ */
+export function convertSignatureToDarkInk(rawSrc?: string | null): Promise<string> {
+  const src = formatImageSrc(rawSrc);
+  if (!src) return Promise.resolve('');
+
+  const cached = darkInkCache.get(src);
+  if (cached) return Promise.resolve(cached);
+
+  const pending = inFlightConversions.get(src);
+  if (pending) return pending;
+
+  if (typeof window === 'undefined' || typeof document === 'undefined') {
+    return Promise.resolve(src);
+  }
+
+  const promise = new Promise<string>((resolve) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+
+    const finish = (result: string) => {
+      darkInkCache.set(src, result);
+      inFlightConversions.delete(src);
+      resolve(result);
+    };
+
+    const timer = setTimeout(() => finish(src), 4000);
+
+    img.onload = () => {
+      clearTimeout(timer);
+      try {
+        const w = img.naturalWidth || img.width;
+        const h = img.naturalHeight || img.height;
+        if (!w || !h) {
+          finish(src);
+          return;
+        }
+
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          finish(src);
+          return;
+        }
+
+        ctx.drawImage(img, 0, 0, w, h);
+
+        // Safety check: only recolor transparent-background PNG signatures.
+        // If all 4 corners are fully opaque, keep the original image unchanged.
+        const corners = [
+          ctx.getImageData(0, 0, 1, 1).data[3],
+          ctx.getImageData(w - 1, 0, 1, 1).data[3],
+          ctx.getImageData(0, h - 1, 1, 1).data[3],
+          ctx.getImageData(w - 1, h - 1, 1, 1).data[3],
+        ];
+        const hasTransparentBackground = corners.some((alpha) => alpha <= 240);
+        if (!hasTransparentBackground) {
+          finish(src);
+          return;
+        }
+
+        ctx.globalCompositeOperation = 'source-in';
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(0, 0, w, h);
+
+        const dataUrl = canvas.toDataURL('image/png');
+        finish(dataUrl || src);
+      } catch {
+        // Fallback to original src (CSS brightness-0 still darkens it visually)
+        finish(src);
+      }
+    };
+
+    img.onerror = () => {
+      clearTimeout(timer);
+      finish(src);
+    };
+
+    img.src = src;
+  });
+
+  inFlightConversions.set(src, promise);
+  return promise;
+}
+
+interface PrintableSignatureProps {
+  src?: string | null;
+  alt: string;
+  className?: string;
+}
+
+export default function PrintableSignature({
+  src,
+  alt,
+  className = 'h-full object-contain mx-auto',
+}: PrintableSignatureProps) {
+  const formattedSrc = formatImageSrc(src);
+  const [resolvedSrc, setResolvedSrc] = useState<string>(() =>
+    formattedSrc ? darkInkCache.get(formattedSrc) || '' : ''
+  );
+
+  useEffect(() => {
+    if (!formattedSrc) return;
+
+    const cached = darkInkCache.get(formattedSrc);
+    if (cached) {
+      if (resolvedSrc !== cached) {
+        queueMicrotask(() => setResolvedSrc(cached));
+      }
+      return;
+    }
+
+    let cancelled = false;
+    convertSignatureToDarkInk(formattedSrc).then((converted) => {
+      if (!cancelled) {
+        setResolvedSrc(converted);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [formattedSrc, resolvedSrc]);
+
+  if (!formattedSrc) return null;
+
+  const isConvertedDataUrl = resolvedSrc.startsWith('data:image/png');
+  const displaySrc = resolvedSrc || formattedSrc;
+
+  return (
+    <img
+      src={displaySrc}
+      alt={alt}
+      loading="eager"
+      decoding="sync"
+      className={isConvertedDataUrl ? className : `${className} brightness-0`}
+    />
+  );
+}

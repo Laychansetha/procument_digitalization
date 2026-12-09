@@ -7,6 +7,7 @@ import { formatTransportId } from '@/lib/transport-id';
 import { formatPurchaseId } from '@/lib/purchase-id';
 import { getWarehouseDisplay } from '@/lib/warehouse-config';
 import { formatDateTimeDDMMYYYY } from '@/lib/date-format';
+import PrintableSignature, { convertSignatureToDarkInk } from '@/components/PrintableSignature';
 
 export type TransportRecordFormat = 'full' | 'simplified';
 
@@ -42,7 +43,11 @@ export default function PrintManifestModal({
   const isSimplified = activeFormat === 'simplified';
 
   const t = getReportTranslation(lang);
-  const handlePrint = () => {
+  const handlePrint = async () => {
+    if (transport.driverSignature) {
+      await convertSignatureToDarkInk(transport.driverSignature);
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    }
     window.print();
   };
 
@@ -309,7 +314,7 @@ export default function PrintManifestModal({
             <p className="font-bold text-slate-800 text-xs mb-2">Truck Driver</p>
             <div className="w-full h-20 flex items-center justify-center">
               {transport.driverSignature ? (
-                <img
+                <PrintableSignature
                   src={transport.driverSignature}
                   alt="Driver Signature"
                   className="max-h-16 max-w-[160px] object-contain"

@@ -9,6 +9,7 @@ import { formatPurchaseId } from '@/lib/purchase-id';
 import { formatTransportId } from '@/lib/transport-id';
 import { formatDateTimeDDMMYYYY } from '@/lib/date-format';
 import { doesFarmerProfileMatch, findFarmerProfileByCompositeKey } from '@/lib/farmer-profile-match';
+import PrintableSignature, { convertSignatureToDarkInk } from '@/components/PrintableSignature';
 
 interface PrintTruckInvoicesModalProps {
   isOpen: boolean;
@@ -64,26 +65,6 @@ export default function PrintTruckInvoicesModal({
     Boolean(formatImageSrc(p.signatureFarmer) || formatImageSrc(p.signatureStaff))
   ).length;
 
-  const preloadImage = (src: string) =>
-    new Promise<void>((resolve) => {
-      const img = new Image();
-      const done = () => resolve();
-      const timer = setTimeout(done, 4000);
-      img.onload = () => {
-        clearTimeout(timer);
-        if (typeof img.decode === 'function') {
-          img.decode().then(done).catch(done);
-        } else {
-          done();
-        }
-      };
-      img.onerror = () => {
-        clearTimeout(timer);
-        done();
-      };
-      img.src = src;
-    });
-
   const handlePrintAll = async () => {
     if (purchases.length === 0 || isPreparingPrint) return;
 
@@ -99,7 +80,8 @@ export default function PrintTruckInvoicesModal({
       if (sigUrls.length > 0) {
         setIsPreparingPrint(true);
         try {
-          await Promise.all(sigUrls.map((url) => preloadImage(url)));
+          await Promise.all(sigUrls.map((url) => convertSignatureToDarkInk(url)));
+          await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
           await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
         } finally {
           setIsPreparingPrint(false);
@@ -249,25 +231,22 @@ export default function PrintTruckInvoicesModal({
             </div>
           </div>
 
-          {/* Payment Bank Details */}
-          <div className="bg-slate-50 border border-slate-300 rounded-lg px-3.5 py-2.5 mb-4 text-xs avoid-break">
-            <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-600 mb-1.5">
-              Payment Bank Details
-            </p>
-            <div className="grid grid-cols-3 gap-4">
-              <div>
-                <span className="text-[10px] text-slate-600 block">Bank Name</span>
-                <span className="font-bold text-slate-900">{bankNameDisplay}</span>
-              </div>
-              <div>
-                <span className="text-[10px] text-slate-600 block">Account Holder Name</span>
-                <span className="font-bold text-slate-900">{accountHolderDisplay}</span>
-              </div>
-              <div>
-                <span className="text-[10px] text-slate-600 block">Bank Account Number</span>
-                <span className="font-mono font-bold text-slate-900">{accountNumberDisplay}</span>
-              </div>
-            </div>
+          {/* Compact Centered Bank Info */}
+          <div className="bg-slate-50 border border-slate-300 rounded-lg px-3 py-1.5 mb-3 text-[11px] text-center flex flex-wrap items-center justify-center gap-x-3 gap-y-0.5 avoid-break">
+            <span>
+              <span className="text-slate-600">Bank Name:</span>{' '}
+              <strong className="text-slate-900">{bankNameDisplay}</strong>
+            </span>
+            <span className="text-slate-400">|</span>
+            <span>
+              <span className="text-slate-600">Account Holder:</span>{' '}
+              <strong className="text-slate-900">{accountHolderDisplay}</strong>
+            </span>
+            <span className="text-slate-400">|</span>
+            <span>
+              <span className="text-slate-600">Bank Number:</span>{' '}
+              <strong className="font-mono text-slate-900">{accountNumberDisplay}</strong>
+            </span>
           </div>
 
           {/* Organic Certification Declaration */}
@@ -282,13 +261,7 @@ export default function PrintTruckInvoicesModal({
               <p className="font-bold text-slate-800 text-xs mb-2">{t.farmerSignature}</p>
               <div className="w-full h-20 flex items-end justify-center">
                 {farmerSigSrc ? (
-                  <img
-                    src={farmerSigSrc}
-                    alt="Farmer Signature"
-                    loading="eager"
-                    decoding="sync"
-                    className="h-full object-contain mx-auto"
-                  />
+                  <PrintableSignature src={farmerSigSrc} alt="Farmer Signature" />
                 ) : null}
               </div>
               <div className="w-full border-b border-slate-400 my-1" />
@@ -300,13 +273,7 @@ export default function PrintTruckInvoicesModal({
               <p className="font-bold text-slate-800 text-xs mb-2">{t.staffSignature}</p>
               <div className="w-full h-20 flex items-end justify-center">
                 {staffSigSrc ? (
-                  <img
-                    src={staffSigSrc}
-                    alt="Staff Signature"
-                    loading="eager"
-                    decoding="sync"
-                    className="h-full object-contain mx-auto"
-                  />
+                  <PrintableSignature src={staffSigSrc} alt="Staff Signature" />
                 ) : null}
               </div>
               <div className="w-full border-b border-slate-400 my-1" />
@@ -431,25 +398,22 @@ export default function PrintTruckInvoicesModal({
           </div>
         </div>
 
-        {/* Payment Bank Details */}
-        <div className="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs">
-          <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 mb-1.5">
-            Payment Bank Details
-          </p>
-          <div className="grid grid-cols-3 gap-3">
-            <div>
-              <span className="text-[10px] text-slate-500 block">Bank Name</span>
-              <span className="font-bold text-slate-900">{bankNameDisplay}</span>
-            </div>
-            <div>
-              <span className="text-[10px] text-slate-500 block">Account Holder Name</span>
-              <span className="font-bold text-slate-900">{accountHolderDisplay}</span>
-            </div>
-            <div>
-              <span className="text-[10px] text-slate-500 block">Bank Account Number</span>
-              <span className="font-mono font-bold text-slate-900">{accountNumberDisplay}</span>
-            </div>
-          </div>
+        {/* Compact Centered Bank Info */}
+        <div className="bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-[11px] text-center flex flex-wrap items-center justify-center gap-x-3 gap-y-0.5">
+          <span>
+            <span className="text-slate-500">Bank Name:</span>{' '}
+            <strong className="text-slate-900">{bankNameDisplay}</strong>
+          </span>
+          <span className="text-slate-300">|</span>
+          <span>
+            <span className="text-slate-500">Account Holder:</span>{' '}
+            <strong className="text-slate-900">{accountHolderDisplay}</strong>
+          </span>
+          <span className="text-slate-300">|</span>
+          <span>
+            <span className="text-slate-500">Bank Number:</span>{' '}
+            <strong className="font-mono text-slate-900">{accountNumberDisplay}</strong>
+          </span>
         </div>
 
         {/* Organic Certification Declaration */}
@@ -464,7 +428,7 @@ export default function PrintTruckInvoicesModal({
             <p className="font-bold text-slate-800 text-xs mb-2">{t.farmerSignature}</p>
             <div className="w-full h-20 flex items-end justify-center">
               {farmerSigSrc ? (
-                <img src={farmerSigSrc} alt="Farmer Signature" className="h-full object-contain mx-auto" />
+                <PrintableSignature src={farmerSigSrc} alt="Farmer Signature" />
               ) : null}
             </div>
             <div className="w-full border-b border-slate-400 my-1" />
@@ -476,7 +440,7 @@ export default function PrintTruckInvoicesModal({
             <p className="font-bold text-slate-800 text-xs mb-2">{t.staffSignature}</p>
             <div className="w-full h-20 flex items-end justify-center">
               {staffSigSrc ? (
-                <img src={staffSigSrc} alt="Staff Signature" className="h-full object-contain mx-auto" />
+                <PrintableSignature src={staffSigSrc} alt="Staff Signature" />
               ) : null}
             </div>
             <div className="w-full border-b border-slate-400 my-1" />

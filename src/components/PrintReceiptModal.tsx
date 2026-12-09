@@ -1,11 +1,11 @@
 'use client';
 
 import { Printer, X, ShieldCheck } from 'lucide-react';
-import { formatImageSrc } from '@/lib/image-utils';
 import { getReportTranslation } from '@/lib/report-translations';
 import { formatPurchaseId } from '@/lib/purchase-id';
 import { formatDateTimeDDMMYYYY } from '@/lib/date-format';
 import { doesFarmerProfileMatch } from '@/lib/farmer-profile-match';
+import PrintableSignature, { convertSignatureToDarkInk } from '@/components/PrintableSignature';
 
 interface PrintReceiptModalProps {
   isOpen: boolean;
@@ -52,7 +52,12 @@ export default function PrintReceiptModal({
         : 'N/A'
     : 'N/A';
 
-  const handlePrint = () => {
+  const handlePrint = async () => {
+    await Promise.all([
+      convertSignatureToDarkInk(purchase.signatureFarmer),
+      convertSignatureToDarkInk(purchase.signatureStaff),
+    ]);
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
     window.print();
   };
 
@@ -175,25 +180,22 @@ export default function PrintReceiptModal({
               </div>
             </div>
 
-            {/* Payment Bank Details */}
-            <div className="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs">
-              <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 mb-1.5">
-                Payment Bank Details
-              </p>
-              <div className="grid grid-cols-3 gap-3">
-                <div>
-                  <span className="text-[10px] text-slate-500 block">Bank Name</span>
-                  <span className="font-bold text-slate-900">{bankNameDisplay}</span>
-                </div>
-                <div>
-                  <span className="text-[10px] text-slate-500 block">Account Holder Name</span>
-                  <span className="font-bold text-slate-900">{accountHolderDisplay}</span>
-                </div>
-                <div>
-                  <span className="text-[10px] text-slate-500 block">Bank Account Number</span>
-                  <span className="font-mono font-bold text-slate-900">{accountNumberDisplay}</span>
-                </div>
-              </div>
+            {/* Compact Centered Bank Info */}
+            <div className="bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-[11px] text-center flex flex-wrap items-center justify-center gap-x-3 gap-y-0.5">
+              <span>
+                <span className="text-slate-500">Bank Name:</span>{' '}
+                <strong className="text-slate-900">{bankNameDisplay}</strong>
+              </span>
+              <span className="text-slate-300">|</span>
+              <span>
+                <span className="text-slate-500">Account Holder:</span>{' '}
+                <strong className="text-slate-900">{accountHolderDisplay}</strong>
+              </span>
+              <span className="text-slate-300">|</span>
+              <span>
+                <span className="text-slate-500">Bank Number:</span>{' '}
+                <strong className="font-mono text-slate-900">{accountNumberDisplay}</strong>
+              </span>
             </div>
 
             {/* Organic Certification Declaration */}
@@ -207,9 +209,7 @@ export default function PrintReceiptModal({
               <div className="flex flex-col items-center">
                 <p className="font-bold text-slate-800 text-xs mb-2">{t.farmerSignature}</p>
                 <div className="w-full h-20 flex items-end justify-center">
-                  {formatImageSrc(purchase.signatureFarmer) ? (
-                    <img src={formatImageSrc(purchase.signatureFarmer)} alt="Farmer Signature" className="h-full object-contain mx-auto" />
-                  ) : null}
+                  <PrintableSignature src={purchase.signatureFarmer} alt="Farmer Signature" />
                 </div>
                 <div className="w-full border-b border-slate-400 my-1" />
                 <p className="text-[11px] text-slate-700 font-bold">{purchase.farmerName}</p>
@@ -219,9 +219,7 @@ export default function PrintReceiptModal({
               <div className="flex flex-col items-center">
                 <p className="font-bold text-slate-800 text-xs mb-2">{t.staffSignature}</p>
                 <div className="w-full h-20 flex items-end justify-center">
-                  {formatImageSrc(purchase.signatureStaff) ? (
-                    <img src={formatImageSrc(purchase.signatureStaff)} alt="Staff Signature" className="h-full object-contain mx-auto" />
-                  ) : null}
+                  <PrintableSignature src={purchase.signatureStaff} alt="Staff Signature" />
                 </div>
                 <div className="w-full border-b border-slate-400 my-1" />
                 <p className="text-[11px] text-slate-700 font-bold">{purchase.purchasingStaffName || 'Field Inspector'}</p>
@@ -324,25 +322,22 @@ export default function PrintReceiptModal({
           </div>
         </div>
 
-        {/* Payment Bank Details */}
-        <div className="bg-slate-50 border border-slate-300 rounded-lg px-3.5 py-2.5 mb-4 text-xs avoid-break">
-          <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-600 mb-1.5">
-            Payment Bank Details
-          </p>
-          <div className="grid grid-cols-3 gap-4">
-            <div>
-              <span className="text-[10px] text-slate-600 block">Bank Name</span>
-              <span className="font-bold text-slate-900">{bankNameDisplay}</span>
-            </div>
-            <div>
-              <span className="text-[10px] text-slate-600 block">Account Holder Name</span>
-              <span className="font-bold text-slate-900">{accountHolderDisplay}</span>
-            </div>
-            <div>
-              <span className="text-[10px] text-slate-600 block">Bank Account Number</span>
-              <span className="font-mono font-bold text-slate-900">{accountNumberDisplay}</span>
-            </div>
-          </div>
+        {/* Compact Centered Bank Info */}
+        <div className="bg-slate-50 border border-slate-300 rounded-lg px-3 py-1.5 mb-3 text-[11px] text-center flex flex-wrap items-center justify-center gap-x-3 gap-y-0.5 avoid-break">
+          <span>
+            <span className="text-slate-600">Bank Name:</span>{' '}
+            <strong className="text-slate-900">{bankNameDisplay}</strong>
+          </span>
+          <span className="text-slate-400">|</span>
+          <span>
+            <span className="text-slate-600">Account Holder:</span>{' '}
+            <strong className="text-slate-900">{accountHolderDisplay}</strong>
+          </span>
+          <span className="text-slate-400">|</span>
+          <span>
+            <span className="text-slate-600">Bank Number:</span>{' '}
+            <strong className="font-mono text-slate-900">{accountNumberDisplay}</strong>
+          </span>
         </div>
 
         {/* Organic Certification Declaration */}
@@ -356,9 +351,7 @@ export default function PrintReceiptModal({
           <div className="flex flex-col items-center">
             <p className="font-bold text-slate-800 text-xs mb-2">{t.farmerSignature}</p>
             <div className="w-full h-20 flex items-end justify-center">
-              {formatImageSrc(purchase.signatureFarmer) ? (
-                <img src={formatImageSrc(purchase.signatureFarmer)} alt="Farmer Signature" className="h-full object-contain mx-auto" />
-              ) : null}
+              <PrintableSignature src={purchase.signatureFarmer} alt="Farmer Signature" />
             </div>
             <div className="w-full border-b border-slate-400 my-1" />
             <p className="text-[11px] text-slate-700 font-bold">{purchase.farmerName}</p>
@@ -368,9 +361,7 @@ export default function PrintReceiptModal({
           <div className="flex flex-col items-center">
             <p className="font-bold text-slate-800 text-xs mb-2">{t.staffSignature}</p>
             <div className="w-full h-20 flex items-end justify-center">
-              {formatImageSrc(purchase.signatureStaff) ? (
-                <img src={formatImageSrc(purchase.signatureStaff)} alt="Staff Signature" className="h-full object-contain mx-auto" />
-              ) : null}
+              <PrintableSignature src={purchase.signatureStaff} alt="Staff Signature" />
             </div>
             <div className="w-full border-b border-slate-400 my-1" />
             <p className="text-[11px] text-slate-700 font-bold">{purchase.purchasingStaffName || 'Field Inspector'}</p>
