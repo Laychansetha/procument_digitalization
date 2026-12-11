@@ -73,6 +73,9 @@ username_roles.csv
 
 # ─── Local Scratch / Test Scripts, Memory & Internal Documentation ────────────
 PROJECT_MEMORY.md
+AGENTS.md
+DEPLOYMENT_GUIDE.md
+LIGHTSAIL_DEPLOYMENT_GUIDE.md
 scripts/check*
 scripts/test*
 DEPLOYMENT_DESKTOP_GUIDE.md
