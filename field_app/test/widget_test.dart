@@ -122,7 +122,7 @@ void main() {
     test('filters grades by paddy category', () {
       final rumduolGrades = ConfigDao.instance.getGradesForCategory('Phka Rumduol');
       expect(rumduolGrades, containsAll(['A1', 'A2', 'B1', 'B2']));
-      final certifiedSeedGrades = ConfigDao.instance.getGradesForCategory('Certified Seed');
+      final certifiedSeedGrades = ConfigDao.instance.getGradesForCategory('Phka Rumduol Certified Seed');
       expect(certifiedSeedGrades, ['A']);
     });
 
@@ -143,9 +143,8 @@ void main() {
         expect(ConfigDao.instance.getSpecFor('Red Jasmine', 'A2', assignedProvinces: [province])?['basePrice'], 1890.0);
         expect(ConfigDao.instance.getSpecFor('Red Jasmine', 'B1', assignedProvinces: [province])?['basePrice'], 1840.0);
         expect(ConfigDao.instance.getSpecFor('Red Jasmine', 'B2', assignedProvinces: [province])?['basePrice'], 1790.0);
-        expect(ConfigDao.instance.getSpecFor('Foundation Seed - Red Jasmine', 'A', assignedProvinces: [province])?['basePrice'], 2250.0);
-        expect(ConfigDao.instance.getSpecFor('Foundation Seed - Phka Rumduol', 'A', assignedProvinces: [province])?['basePrice'], 2140.0);
-        expect(ConfigDao.instance.getSpecFor('Certified Seed', 'A', assignedProvinces: [province])?['basePrice'], 1950.0);
+        expect(ConfigDao.instance.getSpecFor('Red Jasmine High Quality Seed', 'A', assignedProvinces: [province])?['basePrice'], 2250.0);
+        expect(ConfigDao.instance.getSpecFor('Phka Rumduol Certified Seed', 'A', assignedProvinces: [province])?['basePrice'], 1950.0);
         expect(ConfigDao.instance.getSpecFor('White Rice', 'A', assignedProvinces: [province])?['basePrice'], 1500.0);
         expect(ConfigDao.instance.getSpecFor('White Rice', 'B', assignedProvinces: [province])?['basePrice'], 1400.0);
       }
@@ -164,9 +163,8 @@ void main() {
         expect(ConfigDao.instance.getSpecFor('Red Jasmine', 'A2', assignedProvinces: [province])?['basePrice'], 1750.0);
         expect(ConfigDao.instance.getSpecFor('Red Jasmine', 'B1', assignedProvinces: [province])?['basePrice'], 1700.0);
         expect(ConfigDao.instance.getSpecFor('Red Jasmine', 'B2', assignedProvinces: [province])?['basePrice'], 1650.0);
-        expect(ConfigDao.instance.getSpecFor('Foundation Seed - Red Jasmine', 'A', assignedProvinces: [province])?['basePrice'], 2250.0);
-        expect(ConfigDao.instance.getSpecFor('Foundation Seed - Phka Rumduol', 'A', assignedProvinces: [province])?['basePrice'], 2140.0);
-        expect(ConfigDao.instance.getSpecFor('Certified Seed', 'A', assignedProvinces: [province])?['basePrice'], 1950.0);
+        expect(ConfigDao.instance.getSpecFor('Red Jasmine High Quality Seed', 'A', assignedProvinces: [province])?['basePrice'], 2250.0);
+        expect(ConfigDao.instance.getSpecFor('Phka Rumduol Certified Seed', 'A', assignedProvinces: [province])?['basePrice'], 1950.0);
         expect(ConfigDao.instance.getSpecFor('White Rice', 'A', assignedProvinces: [province])?['basePrice'], 1400.0);
         expect(ConfigDao.instance.getSpecFor('White Rice', 'B', assignedProvinces: [province])?['basePrice'], 1300.0);
       }

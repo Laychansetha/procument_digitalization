@@ -181,9 +181,8 @@ async function main() {
     { region: REGION_1, variety: 'Red Jasmine', grade: 'A2', basePrice: 1890, minWholeGrain: 70, maxBrokenRice: 30, impurity: null, maxForeignMatter: 6, maxMoisture: 14.0, moistureRange: '13 - 15' },
     { region: REGION_1, variety: 'Red Jasmine', grade: 'B1', basePrice: 1840, minWholeGrain: 60, maxBrokenRice: 40, impurity: null, maxForeignMatter: 6, maxMoisture: 14.0, moistureRange: '13 - 15' },
     { region: REGION_1, variety: 'Red Jasmine', grade: 'B2', basePrice: 1790, minWholeGrain: 50, maxBrokenRice: 50, impurity: null, maxForeignMatter: 6, maxMoisture: 14.0, moistureRange: '13 - 15' },
-    { region: REGION_1, variety: 'Foundation Seed - Red Jasmine', grade: 'A', basePrice: 2250, minWholeGrain: 98, maxBrokenRice: null, impurity: 1, maxForeignMatter: 1, maxMoisture: 12.0, moistureRange: '11 - 13' },
-    { region: REGION_1, variety: 'Foundation Seed - Phka Rumduol', grade: 'A', basePrice: 2140, minWholeGrain: 98, maxBrokenRice: null, impurity: 1, maxForeignMatter: 1, maxMoisture: 12.0, moistureRange: '11 - 13' },
-    { region: REGION_1, variety: 'Certified Seed', grade: 'A', basePrice: 1950, minWholeGrain: 96, maxBrokenRice: null, impurity: 2, maxForeignMatter: 2, maxMoisture: 12.0, moistureRange: '11 - 13' },
+    { region: REGION_1, variety: 'Red Jasmine High Quality Seed', grade: 'A', basePrice: 2250, minWholeGrain: 98, maxBrokenRice: null, impurity: 1, maxForeignMatter: 1, maxMoisture: 12.0, moistureRange: '11 - 13' },
+    { region: REGION_1, variety: 'Phka Rumduol Certified Seed', grade: 'A', basePrice: 1950, minWholeGrain: 96, maxBrokenRice: null, impurity: 2, maxForeignMatter: 2, maxMoisture: 12.0, moistureRange: '11 - 13' },
     { region: REGION_1, variety: 'White Rice', grade: 'A', basePrice: 1500, minWholeGrain: null, maxBrokenRice: null, impurity: null, maxForeignMatter: 4, maxMoisture: 13.5, moistureRange: '13 - 14' },
     { region: REGION_1, variety: 'White Rice', grade: 'B', basePrice: 1400, minWholeGrain: null, maxBrokenRice: null, impurity: null, maxForeignMatter: 8, maxMoisture: 13.5, moistureRange: '13 - 14' },
 
@@ -196,9 +195,8 @@ async function main() {
     { region: REGION_2, variety: 'Red Jasmine', grade: 'A2', basePrice: 1750, minWholeGrain: 70, maxBrokenRice: 30, impurity: null, maxForeignMatter: 6, maxMoisture: 14.0, moistureRange: '13 - 15' },
     { region: REGION_2, variety: 'Red Jasmine', grade: 'B1', basePrice: 1700, minWholeGrain: 60, maxBrokenRice: 40, impurity: null, maxForeignMatter: 6, maxMoisture: 14.0, moistureRange: '13 - 15' },
     { region: REGION_2, variety: 'Red Jasmine', grade: 'B2', basePrice: 1650, minWholeGrain: 50, maxBrokenRice: 50, impurity: null, maxForeignMatter: 6, maxMoisture: 14.0, moistureRange: '13 - 15' },
-    { region: REGION_2, variety: 'Foundation Seed - Red Jasmine', grade: 'A', basePrice: 2250, minWholeGrain: 98, maxBrokenRice: null, impurity: 1, maxForeignMatter: 1, maxMoisture: 12.0, moistureRange: '11 - 13' },
-    { region: REGION_2, variety: 'Foundation Seed - Phka Rumduol', grade: 'A', basePrice: 2140, minWholeGrain: 98, maxBrokenRice: null, impurity: 1, maxForeignMatter: 1, maxMoisture: 12.0, moistureRange: '11 - 13' },
-    { region: REGION_2, variety: 'Certified Seed', grade: 'A', basePrice: 1950, minWholeGrain: 96, maxBrokenRice: null, impurity: 2, maxForeignMatter: 2, maxMoisture: 12.0, moistureRange: '11 - 13' },
+    { region: REGION_2, variety: 'Red Jasmine High Quality Seed', grade: 'A', basePrice: 2250, minWholeGrain: 98, maxBrokenRice: null, impurity: 1, maxForeignMatter: 1, maxMoisture: 12.0, moistureRange: '11 - 13' },
+    { region: REGION_2, variety: 'Phka Rumduol Certified Seed', grade: 'A', basePrice: 1950, minWholeGrain: 96, maxBrokenRice: null, impurity: 2, maxForeignMatter: 2, maxMoisture: 12.0, moistureRange: '11 - 13' },
     { region: REGION_2, variety: 'White Rice', grade: 'A', basePrice: 1400, minWholeGrain: null, maxBrokenRice: null, impurity: null, maxForeignMatter: 4, maxMoisture: 13.5, moistureRange: '13 - 14' },
     { region: REGION_2, variety: 'White Rice', grade: 'B', basePrice: 1300, minWholeGrain: null, maxBrokenRice: null, impurity: null, maxForeignMatter: 8, maxMoisture: 13.5, moistureRange: '13 - 14' },
   ];

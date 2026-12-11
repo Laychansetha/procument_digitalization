@@ -4778,23 +4778,44 @@ export default function OperationsDashboard() {
 
                       {/* Variety Field Weight Summary */}
                       {(() => {
+                        const normalizeVarietyLabel = (name?: string | null) =>
+                          String(name ?? '')
+                            .replace(/[\u200B-\u200D\uFEFF]/g, '')
+                            .replace(/\s+/g, ' ')
+                            .trim();
+
                         const varietySummary: Record<string, number> = {};
                         selectedPurchasesForTruck.forEach((p: any) => {
                           const item = p.items?.[0] || {};
-                          const varietyName = item.variety || 'Red Jasmine';
+                          const varietyName = normalizeVarietyLabel(item.variety) || 'Red Jasmine';
                           varietySummary[varietyName] = (varietySummary[varietyName] || 0) + (p.totalWeight || 0);
                         });
 
-                        const defaultVarietiesList = [
+                        const activeMasterVarieties = Array.from(
+                          new Set(
+                            priceSpecs
+                              .filter((s: any) => s.status !== 'INACTIVE' && s.variety)
+                              .map((s: any) => normalizeVarietyLabel(s.variety))
+                              .filter(Boolean)
+                          )
+                        ).sort((a, b) => a.localeCompare(b));
+
+                        const fallbackVarietiesList = [
                           'Phka Rumduol',
+                          'Phka Rumduol Certified Seed',
                           'Red Jasmine',
-                          'Foundation Seed - Phka Rumduol',
-                          'Foundation Seed - Red Jasmine',
-                          'Certified Seed',
+                          'Red Jasmine High Quality Seed',
                           'White Rice',
                         ];
-                        const displayVarieties = Array.from(new Set([...defaultVarietiesList, ...Object.keys(varietySummary)]));
+                        const baseVarieties = activeMasterVarieties.length > 0 ? activeMasterVarieties : fallbackVarietiesList;
+                        const displayVarieties = Array.from(new Set([...baseVarieties, ...Object.keys(varietySummary)]));
                         const activeVarietyCount = Object.keys(varietySummary).length;
+                        const gridColsClass =
+                          displayVarieties.length <= 4
+                            ? 'grid-cols-2 sm:grid-cols-4'
+                            : displayVarieties.length === 5
+                              ? 'grid-cols-2 sm:grid-cols-3 md:grid-cols-5'
+                              : 'grid-cols-2 sm:grid-cols-3 md:grid-cols-6';
 
                         return (
                           <div className="p-3 bg-white/5 border border-white/10 rounded-xl space-y-2 text-xs">
@@ -4811,7 +4832,7 @@ export default function OperationsDashboard() {
                               )}
                             </div>
 
-                            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2">
+                            <div className={`grid ${gridColsClass} gap-2`}>
                               {displayVarieties.map((vName) => {
                                 const weight = varietySummary[vName] || 0;
                                 const isLoaded = weight > 0;

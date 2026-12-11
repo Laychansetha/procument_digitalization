@@ -31,10 +31,9 @@ class ConfigDao {
   List<String> _banks = ['ABA Bank', 'ACLEDA Bank', 'Wing Bank', 'Canadia Bank', 'Sathapana Bank', 'AMK Microfinance', 'PRASAC Microfinance', 'Hattha Bank'];
   List<String> _paddyCategories = [
     'Phka Rumduol',
+    'Phka Rumduol Certified Seed',
     'Red Jasmine',
-    'Foundation Seed - Red Jasmine',
-    'Foundation Seed - Phka Rumduol',
-    'Certified Seed',
+    'Red Jasmine High Quality Seed',
     'White Rice'
   ];
   List<String> _grades = ['A1', 'A2', 'B1', 'B2', 'A', 'B'];
@@ -51,9 +50,8 @@ class ConfigDao {
         {'region': pricingRegion1, 'variety': 'Red Jasmine', 'grade': 'A2', 'basePrice': 1890.0, 'minWholeGrain': 70.0, 'maxBrokenRice': 30.0, 'impurity': null, 'maxForeignMatter': 6.0, 'maxMoisture': 14.0, 'status': 'ACTIVE'},
         {'region': pricingRegion1, 'variety': 'Red Jasmine', 'grade': 'B1', 'basePrice': 1840.0, 'minWholeGrain': 60.0, 'maxBrokenRice': 40.0, 'impurity': null, 'maxForeignMatter': 6.0, 'maxMoisture': 14.0, 'status': 'ACTIVE'},
         {'region': pricingRegion1, 'variety': 'Red Jasmine', 'grade': 'B2', 'basePrice': 1790.0, 'minWholeGrain': 50.0, 'maxBrokenRice': 50.0, 'impurity': null, 'maxForeignMatter': 6.0, 'maxMoisture': 14.0, 'status': 'ACTIVE'},
-        {'region': pricingRegion1, 'variety': 'Foundation Seed - Red Jasmine', 'grade': 'A', 'basePrice': 2250.0, 'minWholeGrain': 98.0, 'maxBrokenRice': null, 'impurity': 1.0, 'maxForeignMatter': 1.0, 'maxMoisture': 12.0, 'status': 'ACTIVE'},
-        {'region': pricingRegion1, 'variety': 'Foundation Seed - Phka Rumduol', 'grade': 'A', 'basePrice': 2140.0, 'minWholeGrain': 98.0, 'maxBrokenRice': null, 'impurity': 1.0, 'maxForeignMatter': 1.0, 'maxMoisture': 12.0, 'status': 'ACTIVE'},
-        {'region': pricingRegion1, 'variety': 'Certified Seed', 'grade': 'A', 'basePrice': 1950.0, 'minWholeGrain': 96.0, 'maxBrokenRice': null, 'impurity': 2.0, 'maxForeignMatter': 2.0, 'maxMoisture': 12.0, 'status': 'ACTIVE'},
+        {'region': pricingRegion1, 'variety': 'Red Jasmine High Quality Seed', 'grade': 'A', 'basePrice': 2250.0, 'minWholeGrain': 98.0, 'maxBrokenRice': null, 'impurity': 1.0, 'maxForeignMatter': 1.0, 'maxMoisture': 12.0, 'status': 'ACTIVE'},
+        {'region': pricingRegion1, 'variety': 'Phka Rumduol Certified Seed', 'grade': 'A', 'basePrice': 1950.0, 'minWholeGrain': 96.0, 'maxBrokenRice': null, 'impurity': 2.0, 'maxForeignMatter': 2.0, 'maxMoisture': 12.0, 'status': 'ACTIVE'},
         {'region': pricingRegion1, 'variety': 'White Rice', 'grade': 'A', 'basePrice': 1500.0, 'minWholeGrain': null, 'maxBrokenRice': null, 'impurity': null, 'maxForeignMatter': 4.0, 'maxMoisture': 13.5, 'status': 'ACTIVE'},
         {'region': pricingRegion1, 'variety': 'White Rice', 'grade': 'B', 'basePrice': 1400.0, 'minWholeGrain': null, 'maxBrokenRice': null, 'impurity': null, 'maxForeignMatter': 8.0, 'maxMoisture': 13.5, 'status': 'ACTIVE'},
 
@@ -66,9 +64,8 @@ class ConfigDao {
         {'region': pricingRegion2, 'variety': 'Red Jasmine', 'grade': 'A2', 'basePrice': 1750.0, 'minWholeGrain': 70.0, 'maxBrokenRice': 30.0, 'impurity': null, 'maxForeignMatter': 6.0, 'maxMoisture': 14.0, 'status': 'ACTIVE'},
         {'region': pricingRegion2, 'variety': 'Red Jasmine', 'grade': 'B1', 'basePrice': 1700.0, 'minWholeGrain': 60.0, 'maxBrokenRice': 40.0, 'impurity': null, 'maxForeignMatter': 6.0, 'maxMoisture': 14.0, 'status': 'ACTIVE'},
         {'region': pricingRegion2, 'variety': 'Red Jasmine', 'grade': 'B2', 'basePrice': 1650.0, 'minWholeGrain': 50.0, 'maxBrokenRice': 50.0, 'impurity': null, 'maxForeignMatter': 6.0, 'maxMoisture': 14.0, 'status': 'ACTIVE'},
-        {'region': pricingRegion2, 'variety': 'Foundation Seed - Red Jasmine', 'grade': 'A', 'basePrice': 2250.0, 'minWholeGrain': 98.0, 'maxBrokenRice': null, 'impurity': 1.0, 'maxForeignMatter': 1.0, 'maxMoisture': 12.0, 'status': 'ACTIVE'},
-        {'region': pricingRegion2, 'variety': 'Foundation Seed - Phka Rumduol', 'grade': 'A', 'basePrice': 2140.0, 'minWholeGrain': 98.0, 'maxBrokenRice': null, 'impurity': 1.0, 'maxForeignMatter': 1.0, 'maxMoisture': 12.0, 'status': 'ACTIVE'},
-        {'region': pricingRegion2, 'variety': 'Certified Seed', 'grade': 'A', 'basePrice': 1950.0, 'minWholeGrain': 96.0, 'maxBrokenRice': null, 'impurity': 2.0, 'maxForeignMatter': 2.0, 'maxMoisture': 12.0, 'status': 'ACTIVE'},
+        {'region': pricingRegion2, 'variety': 'Red Jasmine High Quality Seed', 'grade': 'A', 'basePrice': 2250.0, 'minWholeGrain': 98.0, 'maxBrokenRice': null, 'impurity': 1.0, 'maxForeignMatter': 1.0, 'maxMoisture': 12.0, 'status': 'ACTIVE'},
+        {'region': pricingRegion2, 'variety': 'Phka Rumduol Certified Seed', 'grade': 'A', 'basePrice': 1950.0, 'minWholeGrain': 96.0, 'maxBrokenRice': null, 'impurity': 2.0, 'maxForeignMatter': 2.0, 'maxMoisture': 12.0, 'status': 'ACTIVE'},
         {'region': pricingRegion2, 'variety': 'White Rice', 'grade': 'A', 'basePrice': 1400.0, 'minWholeGrain': null, 'maxBrokenRice': null, 'impurity': null, 'maxForeignMatter': 4.0, 'maxMoisture': 13.5, 'status': 'ACTIVE'},
         {'region': pricingRegion2, 'variety': 'White Rice', 'grade': 'B', 'basePrice': 1300.0, 'minWholeGrain': null, 'maxBrokenRice': null, 'impurity': null, 'maxForeignMatter': 8.0, 'maxMoisture': 13.5, 'status': 'ACTIVE'},
       ];
@@ -357,10 +354,9 @@ class ConfigDao {
     _paddySpecs = _buildDefault2026PaddySpecs();
     _paddyCategories = [
       'Phka Rumduol',
+      'Phka Rumduol Certified Seed',
       'Red Jasmine',
-      'Foundation Seed - Red Jasmine',
-      'Foundation Seed - Phka Rumduol',
-      'Certified Seed',
+      'Red Jasmine High Quality Seed',
       'White Rice'
     ];
     _grades = ['A1', 'A2', 'B1', 'B2', 'A', 'B'];
