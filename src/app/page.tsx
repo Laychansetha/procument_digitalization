@@ -4591,9 +4591,9 @@ export default function OperationsDashboard() {
                   </div>
 
                   {/* Searchable Purchase Table */}
-                  <div className="overflow-x-auto border border-white/10 rounded-xl">
+                  <div className="max-h-[580px] overflow-y-auto overflow-x-auto history-table-scroll border border-white/10 rounded-xl">
                     <table className="w-full text-left text-xs">
-                      <thead className="bg-white/5 text-slate-400 uppercase text-[10.5px] font-bold tracking-wider border-b border-white/10">
+                      <thead className="sticky top-0 z-10 bg-[#1a2438] text-slate-400 uppercase text-[10.5px] font-bold tracking-wider border-b border-white/10">
                         <tr>
                           <th className="py-2.5 px-3 whitespace-nowrap">Purchase ID</th>
                           <th className="py-2.5 px-3 whitespace-nowrap">Family Code</th>
@@ -5217,9 +5217,9 @@ export default function OperationsDashboard() {
                   </div>
 
                   {/* Searchable Transport History Table */}
-                  <div className="overflow-x-auto border border-white/10 rounded-xl">
+                  <div className="max-h-[580px] overflow-y-auto overflow-x-auto history-table-scroll border border-white/10 rounded-xl">
                     <table className="w-full text-left text-xs">
-                      <thead className="bg-white/5 text-slate-400 uppercase text-[10.5px] font-bold tracking-wider border-b border-white/10">
+                      <thead className="sticky top-0 z-10 bg-[#1a2438] text-slate-400 uppercase text-[10.5px] font-bold tracking-wider border-b border-white/10">
                         <tr>
                           <th className="py-2.5 px-3 whitespace-nowrap">Transport ID</th>
                           <th className="py-2.5 px-3 whitespace-nowrap">Driver</th>
@@ -5927,9 +5927,9 @@ export default function OperationsDashboard() {
               </div>
 
               {/* Searchable Warehouse Receiving Table */}
-              <div className="overflow-x-auto border border-white/10 rounded-xl">
+              <div className="max-h-[580px] overflow-y-auto overflow-x-auto history-table-scroll border border-white/10 rounded-xl">
                 <table className="w-full text-left text-xs">
-                  <thead className="bg-white/5 text-slate-400 uppercase text-[10.5px] font-bold tracking-wider border-b border-white/10">
+                  <thead className="sticky top-0 z-10 bg-[#1a2438] text-slate-400 uppercase text-[10.5px] font-bold tracking-wider border-b border-white/10">
                     <tr>
                       <th className="py-2.5 px-3 whitespace-nowrap">Receiving ID</th>
                       <th className="py-2.5 px-3 whitespace-nowrap">Arrival Date</th>
@@ -6167,9 +6167,9 @@ export default function OperationsDashboard() {
               </div>
 
               {/* Inventory Table */}
-              <div className="overflow-x-auto border border-white/10 rounded-xl">
+              <div className="max-h-[580px] overflow-y-auto overflow-x-auto history-table-scroll border border-white/10 rounded-xl">
                 <table className="w-full text-left text-xs">
-                  <thead className="bg-white/5 text-slate-400 uppercase text-[10.5px] font-bold tracking-wider border-b border-white/10">
+                  <thead className="sticky top-0 z-10 bg-[#1a2438] text-slate-400 uppercase text-[10.5px] font-bold tracking-wider border-b border-white/10">
                     <tr>
                       <th className="py-2.5 px-3 whitespace-nowrap">Receiving ID</th>
                       <th className="py-2.5 px-3 whitespace-nowrap">Arrival Date</th>
@@ -6431,9 +6431,9 @@ export default function OperationsDashboard() {
               </div>
 
               {/* Searchable Truck-Level Finance Table */}
-              <div className="overflow-x-auto border border-white/10 rounded-xl">
+              <div className="max-h-[580px] overflow-y-auto overflow-x-auto history-table-scroll border border-white/10 rounded-xl">
                 <table className="w-full text-left text-xs">
-                  <thead className="bg-white/5 text-slate-400 uppercase text-[10.5px] font-bold tracking-wider border-b border-white/10">
+                  <thead className="sticky top-0 z-10 bg-[#1a2438] text-slate-400 uppercase text-[10.5px] font-bold tracking-wider border-b border-white/10">
                     <tr>
                       <th className="py-2.5 px-2.5 whitespace-nowrap">Transport ID</th>
                       <th className="py-2.5 px-2.5 whitespace-nowrap">Receiving ID</th>

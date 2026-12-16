@@ -35,6 +35,31 @@ body {
   -moz-appearance: textfield;
 }
 
+/* Styled visible scrollbar for compact operational history tables */
+.history-table-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.45) rgba(15, 23, 42, 0.65);
+}
+.history-table-scroll::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+.history-table-scroll::-webkit-scrollbar-track {
+  background: rgba(15, 23, 42, 0.65);
+  border-radius: 9999px;
+}
+.history-table-scroll::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.45);
+  border-radius: 9999px;
+  border: 1px solid rgba(15, 23, 42, 0.65);
+}
+.history-table-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(56, 189, 248, 0.65);
+}
+.history-table-scroll::-webkit-scrollbar-corner {
+  background: rgba(15, 23, 42, 0.65);
+}
+
 /* ========================================================
    OFFICIAL DEDICATED PAPER REPORT PRINT LAYOUT (@media print)
    ======================================================== */
