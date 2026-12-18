@@ -1,9 +1,7 @@
-import 'dart:convert';
-import 'dart:io';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import '../config/app_config.dart';
 import '../config/theme.dart';
+import '../utils/safe_parse.dart';
+import 'safe_media_image.dart';
 
 class BankDocumentPreview extends StatelessWidget {
   final String? imagePath;
@@ -11,16 +9,30 @@ class BankDocumentPreview extends StatelessWidget {
   final bool enableZoomOnClick;
   final BorderRadius? borderRadius;
 
+  /// When true (recommended for dense list rows), remote server URLs (`/uploads/...`
+  /// or `http(s)://`) and Base64 blobs render a lightweight attachment badge instead of
+  /// firing dozens/hundreds of simultaneous network image downloads while scrolling or
+  /// starting up. Tapping still opens the full zoom preview dialog on demand.
+  final bool deferRemoteLoad;
+
   const BankDocumentPreview({
-    Key? key,
+    super.key,
     required this.imagePath,
     this.size = 48.0,
     this.enableZoomOnClick = true,
     this.borderRadius,
-  }) : super(key: key);
+    this.deferRemoteLoad = false,
+  });
+
+  static bool _isRemoteOrBase64(String path) {
+    return path.startsWith('/uploads/') ||
+        path.startsWith('http://') ||
+        path.startsWith('https://') ||
+        path.startsWith('data:');
+  }
 
   void _showZoomDialog(BuildContext context) {
-    if (imagePath == null || imagePath!.isEmpty) return;
+    if (imagePath == null || imagePath!.trim().isEmpty) return;
 
     showDialog(
       context: context,
@@ -67,7 +79,7 @@ class BankDocumentPreview extends StatelessWidget {
                   ),
                   const Divider(height: 1, color: AppTheme.borderLight),
 
-                  // Image Container
+                  // Image Container (bounded decode width prevents OOM on high-res photos)
                   ConstrainedBox(
                     constraints: BoxConstraints(
                       maxHeight: MediaQuery.of(context).size.height * 0.65,
@@ -76,10 +88,13 @@ class BankDocumentPreview extends StatelessWidget {
                     child: InteractiveViewer(
                       child: ClipRRect(
                         borderRadius: const BorderRadius.vertical(bottom: Radius.circular(16)),
-                        child: BankDocumentPreview(
-                          imagePath: imagePath,
-                          size: 400,
-                          enableZoomOnClick: false,
+                        child: SafeMediaImage(
+                          source: imagePath,
+                          width: 400,
+                          height: 400,
+                          maxDecodeWidth: 1080,
+                          fit: BoxFit.contain,
+                          fallback: _buildErrorFallback(400),
                         ),
                       ),
                     ),
@@ -95,13 +110,13 @@ class BankDocumentPreview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget content = _buildImageWidget(context);
+    Widget content = _buildPreviewContent(context);
 
     if (borderRadius != null) {
       content = ClipRRect(borderRadius: borderRadius!, child: content);
     }
 
-    if (enableZoomOnClick && imagePath != null && imagePath!.isNotEmpty) {
+    if (enableZoomOnClick && imagePath != null && imagePath!.trim().isNotEmpty) {
       return GestureDetector(
         onTap: () => _showZoomDialog(context),
         child: content,
@@ -111,7 +126,7 @@ class BankDocumentPreview extends StatelessWidget {
     return content;
   }
 
-  Widget _buildImageWidget(BuildContext context) {
+  Widget _buildPreviewContent(BuildContext context) {
     final path = imagePath?.trim() ?? '';
 
     if (path.isEmpty) {
@@ -123,86 +138,59 @@ class BankDocumentPreview extends StatelessWidget {
       );
     }
 
-    // 1. Base64 Data URL (data:image/...)
-    if (path.startsWith('data:image/')) {
-      try {
-        final base64Str = path.contains(',') ? path.split(',')[1] : path;
-        final bytes = base64Decode(base64Str.replaceAll(RegExp(r'\s+'), ''));
-        return Image.memory(
-          bytes,
-          width: size,
-          height: size,
-          fit: BoxFit.cover,
-          errorBuilder: (ctx, err, stack) => _buildErrorFallback(),
-        );
-      } catch (e) {
-        return _buildErrorFallback();
-      }
-    }
-
-    // 2. Full HTTP/HTTPS Network URL
-    if (path.startsWith('http://') || path.startsWith('https://')) {
-      return Image.network(
-        path,
+    if (SafeParse.isPdfDocument(path)) {
+      return Container(
         width: size,
         height: size,
-        fit: BoxFit.cover,
-        errorBuilder: (ctx, err, stack) => _buildErrorFallback(),
+        decoration: BoxDecoration(
+          color: AppTheme.amberGold.withOpacity(0.15),
+          border: Border.all(color: AppTheme.amberGold.withOpacity(0.4)),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Icon(Icons.picture_as_pdf, color: AppTheme.amberGold, size: size * 0.5),
       );
     }
 
-    // 3. Relative web server upload path (/uploads/...)
-    if (path.startsWith('/uploads/')) {
-      final serverUrl = AppConfig.baseUrl.replaceAll(RegExp(r'/$'), '');
-      final fullUrl = '$serverUrl$path';
-      return Image.network(
-        fullUrl,
+    // In dense history lists, avoid blasting the network & image decoder with
+    // dozens/hundreds of full-resolution remote photos at once.
+    if (deferRemoteLoad && _isRemoteOrBase64(path)) {
+      return Container(
         width: size,
         height: size,
-        fit: BoxFit.cover,
-        errorBuilder: (ctx, err, stack) => _buildErrorFallback(),
+        decoration: BoxDecoration(
+          color: AppTheme.emeraldPrimary.withOpacity(0.16),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: AppTheme.emeraldPrimary.withOpacity(0.55)),
+        ),
+        child: Tooltip(
+          message: 'Tap to view bank passbook photo',
+          child: Icon(Icons.photo_library_outlined, color: AppTheme.emeraldLight, size: size * 0.52),
+        ),
       );
     }
 
-    // 4. Local File System Path
-    if (!kIsWeb) {
-      try {
-        final file = File(path);
-        if (file.existsSync()) {
-          return Image.file(
-            file,
-            width: size,
-            height: size,
-            fit: BoxFit.cover,
-            errorBuilder: (ctx, err, stack) => _buildErrorFallback(),
-          );
-        }
-      } catch (e) {
-        // Fallthrough
-      }
-    }
+    final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 2.0;
+    final int decodeWidth = size <= 80
+        ? (size * dpr).round().clamp(64, 192)
+        : (size <= 240 ? 480 : 1080);
 
-    // 5. Fallback Web Network attempt
-    if (kIsWeb) {
-      return Image.network(
-        path,
-        width: size,
-        height: size,
-        fit: BoxFit.cover,
-        errorBuilder: (ctx, err, stack) => _buildErrorFallback(),
-      );
-    }
-
-    return _buildErrorFallback();
-  }
-
-  Widget _buildErrorFallback() {
-    return Container(
+    return SafeMediaImage(
+      source: path,
       width: size,
       height: size,
+      maxDecodeWidth: decodeWidth,
+      fit: BoxFit.cover,
+      fallback: _buildErrorFallback(size),
+    );
+  }
+
+  Widget _buildErrorFallback(double boxSize) {
+    return Container(
+      width: boxSize,
+      height: boxSize,
       color: Colors.white.withOpacity(0.08),
       child: Center(
-        child: Icon(Icons.account_balance, color: AppTheme.skyBlue, size: size * 0.5),
+        child: Icon(Icons.account_balance, color: AppTheme.skyBlue, size: (boxSize * 0.45).clamp(18.0, 64.0)),
       ),
     );
   }

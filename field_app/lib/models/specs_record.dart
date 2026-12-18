@@ -1,3 +1,5 @@
+import '../utils/safe_parse.dart';
+
 class SpecsRecord {
   final String id;
   final String? serverRecordId;
@@ -70,26 +72,26 @@ class SpecsRecord {
 
   factory SpecsRecord.fromMap(Map<String, dynamic> map) {
     return SpecsRecord(
-      id: map['id'],
-      serverRecordId: map['serverRecordId'],
-      familyCode: map['familyCode'],
-      farmerName: map['farmerName'],
-      village: map['village'],
-      paddyType: map['paddyType'],
-      selectedGrade: map['selectedGrade'],
-      isOrganic: map['isOrganic'] == 1 || map['isOrganic'] == true,
-      moisture: (map['moisture'] as num).toDouble(),
-      foreignMatter: (map['foreignMatter'] as num).toDouble(),
-      wholeGrain: map['wholeGrain'] != null ? (map['wholeGrain'] as num).toDouble() : null,
-      brokenRice: map['brokenRice'] != null ? (map['brokenRice'] as num).toDouble() : null,
-      impurity: map['impurity'] != null ? (map['impurity'] as num).toDouble() : null,
-      isValid: map['isValid'] == 1 || map['isValid'] == true,
-      basePrice: (map['basePrice'] as num).toDouble(),
-      organicBonus: (map['organicBonus'] as num?)?.toDouble() ?? 0.0,
-      finalPrice: (map['finalPrice'] as num).toDouble(),
-      createdAt: DateTime.parse(map['createdAt']),
-      isSynced: map['isSynced'] == 1 || map['isSynced'] == true,
-      syncError: map['syncError'],
+      id: map['id']?.toString() ?? '',
+      serverRecordId: map['serverRecordId']?.toString(),
+      familyCode: map['familyCode']?.toString() ?? '',
+      farmerName: map['farmerName']?.toString() ?? '',
+      village: map['village']?.toString() ?? '',
+      paddyType: map['paddyType']?.toString() ?? '',
+      selectedGrade: map['selectedGrade']?.toString() ?? '',
+      isOrganic: SafeParse.toBool(map['isOrganic'], true),
+      moisture: SafeParse.toDouble(map['moisture']),
+      foreignMatter: SafeParse.toDouble(map['foreignMatter']),
+      wholeGrain: SafeParse.toNullableDouble(map['wholeGrain']),
+      brokenRice: SafeParse.toNullableDouble(map['brokenRice']),
+      impurity: SafeParse.toNullableDouble(map['impurity']),
+      isValid: SafeParse.toBool(map['isValid'], true),
+      basePrice: SafeParse.toDouble(map['basePrice']),
+      organicBonus: SafeParse.toDouble(map['organicBonus']),
+      finalPrice: SafeParse.toDouble(map['finalPrice']),
+      createdAt: SafeParse.toDateTime(map['createdAt']),
+      isSynced: SafeParse.toBool(map['isSynced']),
+      syncError: map['syncError']?.toString(),
     );
   }
 

@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
@@ -27,6 +28,7 @@ class _FarmerFormScreenState extends State<FarmerFormScreen> {
   final _accountHolderController = TextEditingController();
   final _customRelationshipController = TextEditingController();
   final _searchController = TextEditingController();
+  final _historyScrollController = ScrollController();
 
   final FocusNode _familyCodeFocusNode = FocusNode();
 
@@ -69,22 +71,27 @@ class _FarmerFormScreenState extends State<FarmerFormScreen> {
     _familyCodeFocusNode.dispose();
     _customRelationshipController.dispose();
     _searchController.dispose();
+    _historyScrollController.dispose();
     super.dispose();
   }
 
   Future<void> _loadHistory() async {
-    final list = await AppDatabase.instance.getAllFarmers();
-    final userProvinces = await AuthService.getAssignedProvinceList();
-    final allowedVillages = ConfigDao.instance.getVillagesForProvinces(userProvinces);
+    try {
+      final list = await AppDatabase.instance.getAllFarmers();
+      final userProvinces = await AuthService.getAssignedProvinceList();
+      final allowedVillages = ConfigDao.instance.getVillagesForProvinces(userProvinces);
 
-    final filtered = (userProvinces.isEmpty || userProvinces.length >= 4)
-        ? list
-        : list.where((f) => allowedVillages.contains(f.village)).toList();
+      final filtered = (userProvinces.isEmpty || userProvinces.length >= 4)
+          ? list
+          : list.where((f) => allowedVillages.contains(f.village)).toList();
 
-    if (mounted) {
-      setState(() {
-        _localHistory = filtered;
-      });
+      if (mounted) {
+        setState(() {
+          _localHistory = filtered;
+        });
+      }
+    } catch (e) {
+      debugPrint('⚠️ Error loading farmer history: $e');
     }
   }
 
@@ -111,35 +118,41 @@ class _FarmerFormScreenState extends State<FarmerFormScreen> {
     final norm = codeVal.trim().toLowerCase();
     if (norm.isEmpty) return;
 
-    final specs = await AppDatabase.instance.getAllSpecs();
-    final sMatches = specs.where((s) => s.familyCode.trim().toLowerCase() == norm).toList();
-    if (sMatches.length == 1) {
-      final match = sMatches.first;
-      setState(() {
-        if (_farmerNameController.text.trim().isEmpty) {
-          _farmerNameController.text = match.farmerName;
-        }
-        _village ??= match.village;
-        if (_relationship == 'Self' && _accountHolderController.text.trim().isEmpty) {
-          _accountHolderController.text = match.farmerName;
-        }
-      });
-      return;
-    }
+    try {
+      final specs = await AppDatabase.instance.getAllSpecs();
+      if (!mounted) return;
+      final sMatches = specs.where((s) => s.familyCode.trim().toLowerCase() == norm).toList();
+      if (sMatches.length == 1) {
+        final match = sMatches.first;
+        setState(() {
+          if (_farmerNameController.text.trim().isEmpty) {
+            _farmerNameController.text = match.farmerName;
+          }
+          _village ??= match.village;
+          if (_relationship == 'Self' && _accountHolderController.text.trim().isEmpty) {
+            _accountHolderController.text = match.farmerName;
+          }
+        });
+        return;
+      }
 
-    final purchases = await AppDatabase.instance.getAllPurchases();
-    final pMatches = purchases.where((p) => p.familyCode.trim().toLowerCase() == norm).toList();
-    if (pMatches.length == 1) {
-      final match = pMatches.first;
-      setState(() {
-        if (_farmerNameController.text.trim().isEmpty) {
-          _farmerNameController.text = match.farmerName;
-        }
-        _village ??= match.village;
-        if (_relationship == 'Self' && _accountHolderController.text.trim().isEmpty) {
-          _accountHolderController.text = match.farmerName;
-        }
-      });
+      final purchases = await AppDatabase.instance.getAllPurchases();
+      if (!mounted) return;
+      final pMatches = purchases.where((p) => p.familyCode.trim().toLowerCase() == norm).toList();
+      if (pMatches.length == 1) {
+        final match = pMatches.first;
+        setState(() {
+          if (_farmerNameController.text.trim().isEmpty) {
+            _farmerNameController.text = match.farmerName;
+          }
+          _village ??= match.village;
+          if (_relationship == 'Self' && _accountHolderController.text.trim().isEmpty) {
+            _accountHolderController.text = match.farmerName;
+          }
+        });
+      }
+    } catch (e) {
+      debugPrint('⚠️ Error auto-filling farmer from family code: $e');
     }
   }
 
@@ -155,62 +168,71 @@ class _FarmerFormScreenState extends State<FarmerFormScreen> {
       return;
     }
 
-    // 1. Search Quality Specs Database with Combined Key (Family Code + Village)
-    final specs = await AppDatabase.instance.getAllSpecs();
-    final matchingSpecs = specs.where((s) {
-      final codeMatch = queryCode.isNotEmpty && s.familyCode.toLowerCase() == queryCode;
-      final nameMatch = queryName.isNotEmpty && s.farmerName.toLowerCase().contains(queryName);
-      final villageMatch = currentVillage == null || currentVillage.isEmpty || s.village.toLowerCase() == currentVillage;
-      return (codeMatch || nameMatch) && villageMatch;
-    }).toList();
+    try {
+      // 1. Search Quality Specs Database with Combined Key (Family Code + Village)
+      final specs = await AppDatabase.instance.getAllSpecs();
+      if (!mounted) return;
+      final matchingSpecs = specs.where((s) {
+        final codeMatch = queryCode.isNotEmpty && s.familyCode.toLowerCase() == queryCode;
+        final nameMatch = queryName.isNotEmpty && s.farmerName.toLowerCase().contains(queryName);
+        final villageMatch = currentVillage == null || currentVillage.isEmpty || s.village.toLowerCase() == currentVillage;
+        return (codeMatch || nameMatch) && villageMatch;
+      }).toList();
 
-    if (matchingSpecs.isNotEmpty) {
-      if (matchingSpecs.length == 1) {
-        final s = matchingSpecs.first;
-        setState(() {
-          _familyCodeController.text = s.familyCode;
-          _farmerNameController.text = s.farmerName;
-          _village = s.village;
-          if (_relationship == 'Self' && _accountHolderController.text.trim().isEmpty) {
-            _accountHolderController.text = s.farmerName;
-          }
-        });
-        if (mounted) AppNotification.showSuccess(context, 'Farmer Loaded');
-      } else {
-        _showFarmerSelectionDialog(matchingSpecs.map((s) => {'code': s.familyCode, 'name': s.farmerName, 'village': s.village}).toList());
+      if (matchingSpecs.isNotEmpty) {
+        if (matchingSpecs.length == 1) {
+          final s = matchingSpecs.first;
+          setState(() {
+            _familyCodeController.text = s.familyCode;
+            _farmerNameController.text = s.farmerName;
+            _village = s.village;
+            if (_relationship == 'Self' && _accountHolderController.text.trim().isEmpty) {
+              _accountHolderController.text = s.farmerName;
+            }
+          });
+          if (mounted) AppNotification.showSuccess(context, 'Farmer Loaded');
+        } else {
+          _showFarmerSelectionDialog(matchingSpecs.map((s) => {'code': s.familyCode, 'name': s.farmerName, 'village': s.village}).toList());
+        }
+        return;
       }
-      return;
-    }
 
-    // 2. Search Purchase Database with Combined Key (Family Code + Village)
-    final purchases = await AppDatabase.instance.getAllPurchases();
-    final matchingPurchases = purchases.where((p) {
-      final codeMatch = queryCode.isNotEmpty && p.familyCode.toLowerCase() == queryCode;
-      final nameMatch = queryName.isNotEmpty && p.farmerName.toLowerCase().contains(queryName);
-      final villageMatch = currentVillage == null || currentVillage.isEmpty || p.village.toLowerCase() == currentVillage;
-      return (codeMatch || nameMatch) && villageMatch;
-    }).toList();
+      // 2. Search Purchase Database with Combined Key (Family Code + Village)
+      final purchases = await AppDatabase.instance.getAllPurchases();
+      if (!mounted) return;
+      final matchingPurchases = purchases.where((p) {
+        final codeMatch = queryCode.isNotEmpty && p.familyCode.toLowerCase() == queryCode;
+        final nameMatch = queryName.isNotEmpty && p.farmerName.toLowerCase().contains(queryName);
+        final villageMatch = currentVillage == null || currentVillage.isEmpty || p.village.toLowerCase() == currentVillage;
+        return (codeMatch || nameMatch) && villageMatch;
+      }).toList();
 
-    if (matchingPurchases.isNotEmpty) {
-      if (matchingPurchases.length == 1) {
-        final p = matchingPurchases.first;
-        setState(() {
-          _familyCodeController.text = p.familyCode;
-          _farmerNameController.text = p.farmerName;
-          _village = p.village;
-          if (_relationship == 'Self' && _accountHolderController.text.trim().isEmpty) {
-            _accountHolderController.text = p.farmerName;
-          }
-        });
-        if (mounted) AppNotification.showSuccess(context, 'Farmer Loaded');
-      } else {
-        _showFarmerSelectionDialog(matchingPurchases.map((p) => {'code': p.familyCode, 'name': p.farmerName, 'village': p.village}).toList());
+      if (matchingPurchases.isNotEmpty) {
+        if (matchingPurchases.length == 1) {
+          final p = matchingPurchases.first;
+          setState(() {
+            _familyCodeController.text = p.familyCode;
+            _farmerNameController.text = p.farmerName;
+            _village = p.village;
+            if (_relationship == 'Self' && _accountHolderController.text.trim().isEmpty) {
+              _accountHolderController.text = p.farmerName;
+            }
+          });
+          if (mounted) AppNotification.showSuccess(context, 'Farmer Loaded');
+        } else {
+          _showFarmerSelectionDialog(matchingPurchases.map((p) => {'code': p.familyCode, 'name': p.farmerName, 'village': p.village}).toList());
+        }
+        return;
       }
-      return;
-    }
 
-    if (mounted) {
-      AppNotification.showInfo(context, 'No Match Found');
+      if (mounted) {
+        AppNotification.showInfo(context, 'No Match Found');
+      }
+    } catch (e) {
+      debugPrint('⚠️ Error searching farmer info: $e');
+      if (mounted) {
+        AppNotification.showError(context, 'Unable to search local records right now.');
+      }
     }
   }
 
@@ -292,11 +314,23 @@ class _FarmerFormScreenState extends State<FarmerFormScreen> {
     );
 
     if (source != null) {
-      final image = await picker.pickImage(source: source, imageQuality: 75);
-      if (image != null) {
-        setState(() {
-          _passbookPhotoPath = image.path;
-        });
+      try {
+        final image = await picker.pickImage(
+          source: source,
+          maxWidth: 1280,
+          maxHeight: 1280,
+          imageQuality: 70,
+        );
+        if (image != null && mounted) {
+          setState(() {
+            _passbookPhotoPath = image.path;
+          });
+        }
+      } catch (e) {
+        debugPrint('⚠️ Error picking bank passbook photo: $e');
+        if (mounted) {
+          AppNotification.showError(context, 'Unable to access camera/gallery.');
+        }
       }
     }
   }
@@ -372,14 +406,20 @@ class _FarmerFormScreenState extends State<FarmerFormScreen> {
       syncError: null,
     );
 
-    await AppDatabase.instance.insertFarmer(record);
+    try {
+      await AppDatabase.instance.insertFarmer(record);
 
-    if (mounted) {
-      AppNotification.showSuccess(context, _editingId != null ? 'Updated' : 'Saved');
+      if (mounted) {
+        AppNotification.showSuccess(context, _editingId != null ? 'Updated' : 'Saved');
+        _resetForm();
+      }
+      await _loadHistory();
+    } catch (e) {
+      debugPrint('⚠️ Error saving farmer profile: $e');
+      if (mounted) {
+        AppNotification.showError(context, 'Failed to save farmer profile: $e');
+      }
     }
-
-    _resetForm();
-    await _loadHistory();
   }
 
   void _editRecord(FarmerProfile item) {
@@ -439,10 +479,17 @@ class _FarmerFormScreenState extends State<FarmerFormScreen> {
     );
 
     if (confirm == true) {
-      await AppDatabase.instance.deleteFarmer(item.id);
-      await _loadHistory();
-      if (mounted) {
-        AppNotification.showSuccess(context, 'Deleted');
+      try {
+        await AppDatabase.instance.deleteFarmer(item.id);
+        await _loadHistory();
+        if (mounted) {
+          AppNotification.showSuccess(context, 'Deleted');
+        }
+      } catch (e) {
+        debugPrint('⚠️ Error deleting farmer profile: $e');
+        if (mounted) {
+          AppNotification.showError(context, 'Failed to delete farmer profile.');
+        }
       }
     }
   }
@@ -766,7 +813,13 @@ class _FarmerFormScreenState extends State<FarmerFormScreen> {
     );
   }
 
-  Widget _buildHistorySection(List<FarmerProfile> filteredHistory) {
+  Widget _buildHistorySection(List<FarmerProfile> filteredHistory, {required bool isTabletLandscape}) {
+    final double maxListHeight = isTabletLandscape ? 600.0 : 460.0;
+    final double listHeight = math.min(
+      math.max(filteredHistory.length * 92.0, 96.0),
+      maxListHeight,
+    );
+
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
@@ -832,77 +885,85 @@ class _FarmerFormScreenState extends State<FarmerFormScreen> {
                     child: Text('No matching farmer payment profiles found.', style: TextStyle(color: AppTheme.textMuted, fontSize: 12)),
                   ),
                 )
-              : ListView.builder(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  itemCount: filteredHistory.length,
-                  itemBuilder: (context, index) {
-                    final item = filteredHistory[index];
-                    final hasError = item.syncError != null && item.syncError!.isNotEmpty;
-                    return Card(
-                      color: AppTheme.inputBackground,
-                      margin: const EdgeInsets.only(bottom: 8),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        side: BorderSide(color: hasError ? AppTheme.errorRed : AppTheme.borderLight),
-                      ),
-                      child: ListTile(
-                        onTap: () => _showRecordOptionsDialog(item),
-                        leading: item.bankDocumentUrl != null && item.bankDocumentUrl!.isNotEmpty
-                            ? ClipRRect(
-                                borderRadius: BorderRadius.circular(8),
-                                child: BankDocumentPreview(
-                                  imagePath: item.bankDocumentUrl!,
-                                  size: 40,
-                                  enableZoomOnClick: true,
+              : SizedBox(
+                  height: listHeight,
+                  child: Scrollbar(
+                    controller: _historyScrollController,
+                    child: ListView.builder(
+                      controller: _historyScrollController,
+                      primary: false,
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      itemCount: filteredHistory.length,
+                      itemBuilder: (context, index) {
+                        final item = filteredHistory[index];
+                        final hasError = item.syncError != null && item.syncError!.isNotEmpty;
+                        return Card(
+                          color: AppTheme.inputBackground,
+                          margin: const EdgeInsets.only(bottom: 8),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            side: BorderSide(color: hasError ? AppTheme.errorRed : AppTheme.borderLight),
+                          ),
+                          child: ListTile(
+                            onTap: () => _showRecordOptionsDialog(item),
+                            leading: item.bankDocumentUrl != null && item.bankDocumentUrl!.isNotEmpty
+                                ? ClipRRect(
+                                    borderRadius: BorderRadius.circular(8),
+                                    child: BankDocumentPreview(
+                                      imagePath: item.bankDocumentUrl!,
+                                      size: 40,
+                                      enableZoomOnClick: true,
+                                      deferRemoteLoad: true,
+                                    ),
+                                  )
+                                : const Icon(Icons.account_balance, color: AppTheme.skyBlue),
+                            title: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    '${item.familyCode} · ${item.farmerName}',
+                                    style: const TextStyle(fontWeight: FontWeight.w900, color: AppTheme.skyBlue, fontSize: 13),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
                                 ),
-                              )
-                            : const Icon(Icons.account_balance, color: AppTheme.skyBlue),
-                        title: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Expanded(
-                              child: Text(
-                                '${item.familyCode} · ${item.farmerName}',
-                                style: const TextStyle(fontWeight: FontWeight.w900, color: AppTheme.skyBlue, fontSize: 13),
-                                overflow: TextOverflow.ellipsis,
-                              ),
+                                const SizedBox(width: 8),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: hasError
+                                        ? AppTheme.errorRed.withOpacity(0.15)
+                                        : (item.isSynced ? AppTheme.emeraldPrimary.withOpacity(0.15) : AppTheme.amberGold.withOpacity(0.15)),
+                                    borderRadius: BorderRadius.circular(6),
+                                    border: Border.all(
+                                      color: hasError ? AppTheme.errorRed : (item.isSynced ? AppTheme.emeraldPrimary : AppTheme.amberGold),
+                                    ),
+                                  ),
+                                  child: Text(
+                                    hasError ? '⚠️ Error' : (item.isSynced ? '✓ Synced' : '⏳ Offline'),
+                                    style: TextStyle(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.bold,
+                                      color: hasError ? AppTheme.errorRed : (item.isSynced ? AppTheme.emeraldLight : AppTheme.amberGold),
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
-                            const SizedBox(width: 8),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                              decoration: BoxDecoration(
-                                color: hasError
-                                    ? AppTheme.errorRed.withOpacity(0.15)
-                                    : (item.isSynced ? AppTheme.emeraldPrimary.withOpacity(0.15) : AppTheme.amberGold.withOpacity(0.15)),
-                                borderRadius: BorderRadius.circular(6),
-                                border: Border.all(
-                                  color: hasError ? AppTheme.errorRed : (item.isSynced ? AppTheme.emeraldPrimary : AppTheme.amberGold),
-                                ),
-                              ),
-                              child: Text(
-                                hasError ? '⚠️ Error' : (item.isSynced ? '✓ Synced' : '⏳ Offline'),
-                                style: TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.bold,
-                                  color: hasError ? AppTheme.errorRed : (item.isSynced ? AppTheme.emeraldLight : AppTheme.amberGold),
-                                ),
-                              ),
+                            subtitle: Text(
+                              '${item.village} · ${item.bankName ?? item.paymentMethod}\nAcc: ${item.accountNumber ?? 'N/A'} (${item.accountHolder ?? item.farmerName} · ${item.relationship == 'Self' ? 'Own Account' : item.relationship})',
+                              style: const TextStyle(fontSize: 11, color: AppTheme.textMuted),
                             ),
-                          ],
-                        ),
-                        subtitle: Text(
-                          '${item.village} · ${item.bankName ?? item.paymentMethod}\nAcc: ${item.accountNumber ?? 'N/A'} (${item.accountHolder ?? item.farmerName} · ${item.relationship == 'Self' ? 'Own Account' : item.relationship})',
-                          style: const TextStyle(fontSize: 11, color: AppTheme.textMuted),
-                        ),
-                        trailing: const Icon(
-                          Icons.chevron_right,
-                          color: AppTheme.skyBlue,
-                          size: 18,
-                        ),
-                      ),
-                    );
-                  },
+                            trailing: const Icon(
+                              Icons.chevron_right,
+                              color: AppTheme.skyBlue,
+                              size: 18,
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
                 ),
         ],
       ),
@@ -934,7 +995,7 @@ class _FarmerFormScreenState extends State<FarmerFormScreen> {
                     children: [
                       Expanded(flex: 6, child: _buildFormCard()),
                       const SizedBox(width: 16),
-                      Expanded(flex: 5, child: _buildHistorySection(filteredHistory)),
+                      Expanded(flex: 5, child: _buildHistorySection(filteredHistory, isTabletLandscape: true)),
                     ],
                   )
                 : Column(
@@ -942,7 +1003,7 @@ class _FarmerFormScreenState extends State<FarmerFormScreen> {
                     children: [
                       _buildFormCard(),
                       const SizedBox(height: 20),
-                      _buildHistorySection(filteredHistory),
+                      _buildHistorySection(filteredHistory, isTabletLandscape: false),
                     ],
                   ),
           ),

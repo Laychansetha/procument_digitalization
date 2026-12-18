@@ -1,4 +1,5 @@
 import 'dart:convert';
+import '../utils/safe_parse.dart';
 
 class PurchaseRecord {
   final String id;
@@ -91,46 +92,46 @@ class PurchaseRecord {
   }
 
   factory PurchaseRecord.fromMap(Map<String, dynamic> map) {
-    int parsedSacks = (map['sacks'] as num?)?.toInt() ?? 0;
+    int parsedSacks = SafeParse.toInt(map['sacks']);
     List<double> weights = [];
     if (map['sackWeightsJson'] != null) {
-      final decoded = jsonDecode(map['sackWeightsJson']);
+      final decoded = SafeParse.tryJsonDecode(map['sackWeightsJson']?.toString());
       if (decoded is Map) {
-        parsedSacks = (decoded['sacks'] as num?)?.toInt() ?? parsedSacks;
+        parsedSacks = SafeParse.toInt(decoded['sacks'], parsedSacks);
       } else if (decoded is List) {
-        weights = decoded.map((e) => (e as num).toDouble()).toList();
+        weights = decoded.map((e) => SafeParse.toDouble(e)).toList();
         if (parsedSacks == 0) parsedSacks = weights.length;
       }
     }
 
     return PurchaseRecord(
-      id: map['id'],
-      serverRecordId: map['serverRecordId'],
-      familyCode: map['familyCode'],
-      farmerName: map['farmerName'],
-      village: map['village'],
-      variety: map['variety'] ?? 'Red Jasmine',
-      grade: map['grade'] ?? 'A1',
-      standardPrice: (map['standardPrice'] as num).toDouble(),
-      additionalPrice: (map['additionalPrice'] as num?)?.toDouble() ?? 0.0,
-      finalPrice: (map['finalPrice'] as num).toDouble(),
+      id: map['id']?.toString() ?? '',
+      serverRecordId: map['serverRecordId']?.toString(),
+      familyCode: map['familyCode']?.toString() ?? '',
+      farmerName: map['farmerName']?.toString() ?? '',
+      village: map['village']?.toString() ?? '',
+      variety: map['variety']?.toString() ?? 'Red Jasmine',
+      grade: map['grade']?.toString() ?? 'A1',
+      standardPrice: SafeParse.toDouble(map['standardPrice']),
+      additionalPrice: SafeParse.toDouble(map['additionalPrice']),
+      finalPrice: SafeParse.toDouble(map['finalPrice']),
       sacks: parsedSacks,
       sackWeights: weights,
-      totalWeight: (map['totalWeight'] as num).toDouble(),
-      totalPayment: (map['totalPayment'] as num).toDouble(),
-      seedBorrowed: (map['seedBorrowed'] as num?)?.toDouble() ?? 0.0,
-      seedRepayment: (map['seedRepayment'] as num?)?.toDouble() ?? 0.0,
-      seedDeduction: (map['seedDeduction'] as num?)?.toDouble() ?? 0.0,
-      additionalPremium: (map['additionalPremium'] as num?)?.toDouble() ?? 0.0,
-      netPayment: (map['netPayment'] as num).toDouble(),
-      signatureFarmer: map['signatureFarmer'],
-      signatureStaff: map['signatureStaff'],
-      specsRecordId: map['specsRecordId'],
-      transportRecordId: map['transportRecordId'],
-      status: map['status'] ?? 'PENDING',
-      createdAt: DateTime.parse(map['createdAt']),
-      isSynced: map['isSynced'] == 1 || map['isSynced'] == true,
-      syncError: map['syncError'],
+      totalWeight: SafeParse.toDouble(map['totalWeight']),
+      totalPayment: SafeParse.toDouble(map['totalPayment']),
+      seedBorrowed: SafeParse.toDouble(map['seedBorrowed']),
+      seedRepayment: SafeParse.toDouble(map['seedRepayment']),
+      seedDeduction: SafeParse.toDouble(map['seedDeduction']),
+      additionalPremium: SafeParse.toDouble(map['additionalPremium']),
+      netPayment: SafeParse.toDouble(map['netPayment']),
+      signatureFarmer: map['signatureFarmer']?.toString(),
+      signatureStaff: map['signatureStaff']?.toString(),
+      specsRecordId: map['specsRecordId']?.toString(),
+      transportRecordId: map['transportRecordId']?.toString(),
+      status: map['status']?.toString() ?? 'PENDING',
+      createdAt: SafeParse.toDateTime(map['createdAt']),
+      isSynced: SafeParse.toBool(map['isSynced']),
+      syncError: map['syncError']?.toString(),
     );
   }
 

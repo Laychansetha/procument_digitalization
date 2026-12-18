@@ -1,4 +1,5 @@
 import 'dart:convert';
+import '../utils/safe_parse.dart';
 
 class TransportRecord {
   final String id;
@@ -67,31 +68,31 @@ class TransportRecord {
   factory TransportRecord.fromMap(Map<String, dynamic> map) {
     List<String> ids = [];
     if (map['selectedPurchaseIdsJson'] != null) {
-      final decoded = jsonDecode(map['selectedPurchaseIdsJson']);
+      final decoded = SafeParse.tryJsonDecode(map['selectedPurchaseIdsJson']?.toString());
       if (decoded is List) {
         ids = decoded.map((e) => e.toString()).toList();
       }
     }
 
     return TransportRecord(
-      id: map['id'],
-      serverRecordId: map['serverRecordId'],
-      driverName: map['driverName'],
-      plateNumber: map['plateNumber'],
-      mobileNumber: map['mobileNumber'],
-      truckCleaned: map['truckCleaned'] == 1 || map['truckCleaned'] == true,
-      truckPhotoUrl: map['truckPhotoUrl'],
-      driverSignature: map['driverSignature'],
-      loadingLocation: map['loadingLocation'] ?? 'Chhaeb Buying Station',
-      destinationWarehouse: map['destinationWarehouse'] ?? 'Central Mill Warehouse',
-      notes: map['notes'],
-      totalSacks: map['totalSacks'] ?? 0,
-      totalFieldWeight: (map['totalFieldWeight'] as num).toDouble(),
+      id: map['id']?.toString() ?? '',
+      serverRecordId: map['serverRecordId']?.toString(),
+      driverName: map['driverName']?.toString() ?? '',
+      plateNumber: map['plateNumber']?.toString() ?? '',
+      mobileNumber: map['mobileNumber']?.toString(),
+      truckCleaned: SafeParse.toBool(map['truckCleaned'], true),
+      truckPhotoUrl: map['truckPhotoUrl']?.toString(),
+      driverSignature: map['driverSignature']?.toString(),
+      loadingLocation: map['loadingLocation']?.toString() ?? 'Chhaeb Buying Station',
+      destinationWarehouse: map['destinationWarehouse']?.toString() ?? 'Central Mill Warehouse',
+      notes: map['notes']?.toString(),
+      totalSacks: SafeParse.toInt(map['totalSacks']),
+      totalFieldWeight: SafeParse.toDouble(map['totalFieldWeight']),
       selectedPurchaseIds: ids,
-      status: map['status'] ?? 'EN_ROUTE',
-      createdAt: DateTime.parse(map['createdAt']),
-      isSynced: map['isSynced'] == 1 || map['isSynced'] == true,
-      syncError: map['syncError'],
+      status: map['status']?.toString() ?? 'EN_ROUTE',
+      createdAt: SafeParse.toDateTime(map['createdAt']),
+      isSynced: SafeParse.toBool(map['isSynced']),
+      syncError: map['syncError']?.toString(),
     );
   }
 

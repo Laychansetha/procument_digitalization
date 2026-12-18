@@ -146,8 +146,15 @@ log "Step 4/9 — Fetching latest verified commit from origin/$BRANCH..."
 git fetch origin "$BRANCH"
 NEW_COMMIT=$(git rev-parse "origin/$BRANCH")
 DEPLOY_MODIFIED_CODE=true
+
+# Exclude mobile Flutter app from Lightsail VPS working tree (APKs are built locally)
+if git sparse-checkout -h > /dev/null 2>&1; then
+  git sparse-checkout set --no-cone '/*' '!/field_app/'
+fi
+
 git reset --hard "$NEW_COMMIT" || rollback_release
-success "Checked out commit: $(git log -1 --format='%h — %s')"
+rm -rf "$APP_DIR/field_app"
+success "Checked out Web App commit (field_app excluded): $(git log -1 --format='%h — %s')"
 
 # ─── Step 5: Install Locked Dependencies & Generate Prisma Client ────────────
 log "Step 5/9 — Installing dependencies (npm ci) and generating Prisma Client..."

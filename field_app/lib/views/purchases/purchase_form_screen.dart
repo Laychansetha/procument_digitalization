@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
@@ -12,6 +13,7 @@ import '../../models/specs_record.dart';
 import '../../services/auth_service.dart';
 import '../../utils/app_notification.dart';
 import '../../utils/id_formatter.dart';
+import '../../widgets/safe_media_image.dart';
 
 class PurchaseFormScreen extends StatefulWidget {
   const PurchaseFormScreen({super.key});
@@ -32,6 +34,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
   final _premiumFocusNode = FocusNode();
   final _searchController = TextEditingController();
   final _modalSearchController = TextEditingController();
+  final _historyScrollController = ScrollController();
 
   final SignatureController _farmerSignatureController = SignatureController(
     penStrokeWidth: 3,
@@ -63,7 +66,6 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
     _premiumFocusNode.addListener(_onPremiumFocusChange);
     _loadAvailableSpecs();
     _loadHistory();
-    ConfigDao.instance.fetchRemoteConfig();
     AppDatabase.instance.dbChangeNotifier.addListener(_onDbChanged);
     ConfigDao.instance.configChangeNotifier.addListener(_onConfigChanged);
   }
@@ -124,39 +126,48 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
     _premiumAmountController.dispose();
     _searchController.dispose();
     _modalSearchController.dispose();
+    _historyScrollController.dispose();
     _farmerSignatureController.dispose();
     super.dispose();
   }
 
   Future<void> _loadAvailableSpecs() async {
-    final list = await AppDatabase.instance.getAllSpecs();
-    final userProvinces = await AuthService.getAssignedProvinceList();
-    final allowedVillages = ConfigDao.instance.getVillagesForProvinces(userProvinces);
+    try {
+      final list = await AppDatabase.instance.getAllSpecs();
+      final userProvinces = await AuthService.getAssignedProvinceList();
+      final allowedVillages = ConfigDao.instance.getVillagesForProvinces(userProvinces);
 
-    final filtered = (userProvinces.isEmpty || userProvinces.length >= 4)
-        ? list
-        : list.where((s) => allowedVillages.contains(s.village)).toList();
+      final filtered = (userProvinces.isEmpty || userProvinces.length >= 4)
+          ? list
+          : list.where((s) => allowedVillages.contains(s.village)).toList();
 
-    if (mounted) {
-      setState(() {
-        _availableSpecs = filtered;
-      });
+      if (mounted) {
+        setState(() {
+          _availableSpecs = filtered;
+        });
+      }
+    } catch (e) {
+      debugPrint('⚠️ Error loading available specs in purchase screen: $e');
     }
   }
 
   Future<void> _loadHistory() async {
-    final list = await AppDatabase.instance.getAllPurchases();
-    final userProvinces = await AuthService.getAssignedProvinceList();
-    final allowedVillages = ConfigDao.instance.getVillagesForProvinces(userProvinces);
+    try {
+      final list = await AppDatabase.instance.getAllPurchases();
+      final userProvinces = await AuthService.getAssignedProvinceList();
+      final allowedVillages = ConfigDao.instance.getVillagesForProvinces(userProvinces);
 
-    final filtered = (userProvinces.isEmpty || userProvinces.length >= 4)
-        ? list
-        : list.where((p) => allowedVillages.contains(p.village)).toList();
+      final filtered = (userProvinces.isEmpty || userProvinces.length >= 4)
+          ? list
+          : list.where((p) => allowedVillages.contains(p.village)).toList();
 
-    if (mounted) {
-      setState(() {
-        _localHistory = filtered;
-      });
+      if (mounted) {
+        setState(() {
+          _localHistory = filtered;
+        });
+      }
+    } catch (e) {
+      debugPrint('⚠️ Error loading purchase history: $e');
     }
   }
 
@@ -366,6 +377,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
                                         final confirm = await _confirmSpecsReuse(s, existingPurchase);
                                         if (!confirm) return;
                                       }
+                                      if (!mounted) return;
                                       setState(() {
                                         _selectedLoadedSpecs = s;
                                         _familyCodeController.text = s.familyCode;
@@ -445,55 +457,61 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
     final seedDeduction = (returnedSeedKg * finalPricePerKg).roundToDouble();
     final netPayment = (grossValue - seedDeduction).clamp(0.0, double.infinity);
 
-    String? farmerSigBase64;
-    if (_farmerSignatureController.isNotEmpty) {
-      final sigBytes = await _farmerSignatureController.toPngBytes();
-      if (sigBytes != null) {
-        farmerSigBase64 = base64Encode(sigBytes);
+    try {
+      String? farmerSigBase64;
+      if (_farmerSignatureController.isNotEmpty) {
+        final sigBytes = await _farmerSignatureController.toPngBytes();
+        if (sigBytes != null) {
+          farmerSigBase64 = base64Encode(sigBytes);
+        }
+      } else if (_existingFarmerSignatureBase64 != null) {
+        farmerSigBase64 = _existingFarmerSignatureBase64;
       }
-    } else if (_existingFarmerSignatureBase64 != null) {
-      farmerSigBase64 = _existingFarmerSignatureBase64;
+
+      final isEditing = _editingId != null;
+      final now = DateTime.now();
+      final recordId = isEditing
+          ? _editingId!
+          : IdFormatter.generateUniquePurchaseId(code, _localHistory, now);
+
+      final record = PurchaseRecord(
+        id: recordId,
+        familyCode: code,
+        farmerName: name,
+        village: _selectedVillage!,
+        variety: _selectedVariety!,
+        grade: _selectedGrade!,
+        standardPrice: _standardPrice,
+        additionalPrice: addPremiumPerKg,
+        finalPrice: finalPricePerKg,
+        sacks: sacksCount,
+        totalWeight: totalWeight,
+        totalPayment: grossValue,
+        seedBorrowed: seedBorrowedKg,
+        seedRepayment: returnedSeedKg,
+        seedDeduction: seedDeduction,
+        additionalPremium: addPremiumPerKg,
+        netPayment: netPayment,
+        signatureFarmer: farmerSigBase64,
+        specsRecordId: _selectedLoadedSpecs?.id ?? _editingSpecsRecordId,
+        createdAt: _editingCreatedAt ?? now,
+        isSynced: false,
+        serverRecordId: _editingServerRecordId,
+      );
+
+      await AppDatabase.instance.insertPurchase(record);
+
+      if (mounted) {
+        AppNotification.showSuccess(context, isEditing ? 'Purchase Record Updated' : 'Purchase Record Saved ($recordId)');
+        _resetForm();
+      }
+      await _loadHistory();
+    } catch (e) {
+      debugPrint('⚠️ Error saving purchase record: $e');
+      if (mounted) {
+        AppNotification.showError(context, 'Failed to save purchase record: $e');
+      }
     }
-
-    final isEditing = _editingId != null;
-    final now = DateTime.now();
-    final recordId = isEditing
-        ? _editingId!
-        : IdFormatter.generateUniquePurchaseId(code, _localHistory, now);
-
-    final record = PurchaseRecord(
-      id: recordId,
-      familyCode: code,
-      farmerName: name,
-      village: _selectedVillage!,
-      variety: _selectedVariety!,
-      grade: _selectedGrade!,
-      standardPrice: _standardPrice,
-      additionalPrice: addPremiumPerKg,
-      finalPrice: finalPricePerKg,
-      sacks: sacksCount,
-      totalWeight: totalWeight,
-      totalPayment: grossValue,
-      seedBorrowed: seedBorrowedKg,
-      seedRepayment: returnedSeedKg,
-      seedDeduction: seedDeduction,
-      additionalPremium: addPremiumPerKg,
-      netPayment: netPayment,
-      signatureFarmer: farmerSigBase64,
-      specsRecordId: _selectedLoadedSpecs?.id ?? _editingSpecsRecordId,
-      createdAt: _editingCreatedAt ?? now,
-      isSynced: false,
-      serverRecordId: _editingServerRecordId,
-    );
-
-    await AppDatabase.instance.insertPurchase(record);
-
-    if (mounted) {
-      AppNotification.showSuccess(context, isEditing ? 'Purchase Record Updated' : 'Purchase Record Saved ($recordId)');
-    }
-
-    _resetForm();
-    await _loadHistory();
   }
 
   void _editRecord(PurchaseRecord item) {
@@ -582,13 +600,20 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
     );
 
     if (step2 == true) {
-      await AppDatabase.instance.deletePurchase(item.id);
-      if (_editingId == item.id) {
-        _resetForm();
-      }
-      await _loadHistory();
-      if (mounted) {
-        AppNotification.showSuccess(context, 'Purchase Record Deleted');
+      try {
+        await AppDatabase.instance.deletePurchase(item.id);
+        if (mounted && _editingId == item.id) {
+          _resetForm();
+        }
+        await _loadHistory();
+        if (mounted) {
+          AppNotification.showSuccess(context, 'Purchase Record Deleted');
+        }
+      } catch (e) {
+        debugPrint('⚠️ Error deleting purchase record: $e');
+        if (mounted) {
+          AppNotification.showError(context, 'Failed to delete purchase record.');
+        }
       }
     }
   }
@@ -688,10 +713,11 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
                   height: 60,
                   width: double.infinity,
                   decoration: BoxDecoration(color: AppTheme.inputBackground, borderRadius: BorderRadius.circular(8)),
-                  child: Image.memory(
-                    base64Decode(item.signatureFarmer!.contains(',') ? item.signatureFarmer!.split(',').last : item.signatureFarmer!),
+                  child: SafeMediaImage(
+                    source: item.signatureFarmer,
+                    maxDecodeWidth: 480,
                     fit: BoxFit.contain,
-                    errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.draw, color: AppTheme.textMuted)),
+                    fallback: const Center(child: Icon(Icons.draw, color: AppTheme.textMuted)),
                   ),
                 ),
               ],
@@ -1184,12 +1210,11 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
                         child: Stack(
                           alignment: Alignment.center,
                           children: [
-                            Image.memory(
-                              base64Decode(_existingFarmerSignatureBase64!.contains(',')
-                                  ? _existingFarmerSignatureBase64!.split(',').last
-                                  : _existingFarmerSignatureBase64!),
+                            SafeMediaImage(
+                              source: _existingFarmerSignatureBase64,
+                              maxDecodeWidth: 480,
                               fit: BoxFit.contain,
-                              errorBuilder: (_, __, ___) => const Center(
+                              fallback: const Center(
                                 child: Text('Saved Signature', style: TextStyle(color: AppTheme.textMuted, fontSize: 11)),
                               ),
                             ),
@@ -1240,6 +1265,11 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
 
   Widget _buildHistorySection(List<PurchaseRecord> filteredHistory, {required bool isTabletSplit}) {
     final numberFormat = NumberFormat('#,###');
+    final double maxListHeight = isTabletSplit ? 740.0 : 480.0;
+    final double listHeight = math.min(
+      math.max(filteredHistory.length * 102.0, 108.0),
+      maxListHeight,
+    );
 
     final listWidget = filteredHistory.isEmpty
         ? Container(
@@ -1250,98 +1280,105 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
               child: Text('No matching purchase records found.', style: TextStyle(color: AppTheme.textMuted, fontSize: 12)),
             ),
           )
-        : ListView.builder(
-            shrinkWrap: true,
-            physics: isTabletSplit ? const AlwaysScrollableScrollPhysics() : const NeverScrollableScrollPhysics(),
-            itemCount: filteredHistory.length,
-            itemBuilder: (context, index) {
-              final item = filteredHistory[index];
-              final dateStr = DateFormat('dd/MM/yyyy HH:mm').format(item.createdAt);
-              final formattedId = IdFormatter.formatPurchaseId(item);
-              final isLocked = item.status != 'PENDING' || item.transportRecordId != null;
+        : SizedBox(
+            height: listHeight,
+            child: Scrollbar(
+              controller: _historyScrollController,
+              child: ListView.builder(
+                controller: _historyScrollController,
+                primary: false,
+                physics: const AlwaysScrollableScrollPhysics(),
+                itemCount: filteredHistory.length,
+                itemBuilder: (context, index) {
+                  final item = filteredHistory[index];
+                  final dateStr = DateFormat('dd/MM/yyyy HH:mm').format(item.createdAt);
+                  final formattedId = IdFormatter.formatPurchaseId(item);
+                  final isLocked = item.status != 'PENDING' || item.transportRecordId != null;
 
-              return Card(
-                color: isTabletSplit ? AppTheme.inputBackground : AppTheme.cardBackground,
-                margin: const EdgeInsets.only(bottom: 8),
-                child: ListTile(
-                  onTap: () => _showRecordDetailsModal(item),
-                  title: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          '${item.familyCode} · ${item.farmerName} (${item.village})',
-                          style: const TextStyle(fontWeight: FontWeight.bold, color: AppTheme.emeraldLight, fontSize: 13),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: item.isSynced ? AppTheme.emeraldPrimary.withOpacity(0.15) : AppTheme.amberGold.withOpacity(0.15),
-                          borderRadius: BorderRadius.circular(6),
-                          border: Border.all(color: item.isSynced ? AppTheme.emeraldPrimary : AppTheme.amberGold),
-                        ),
-                        child: Text(
-                          item.isSynced ? '✓ Synced' : '⏳ Offline',
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.bold,
-                            color: item.isSynced ? AppTheme.emeraldLight : AppTheme.amberGold,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  subtitle: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const SizedBox(height: 2),
-                      Row(
+                  return Card(
+                    color: isTabletSplit ? AppTheme.inputBackground : AppTheme.cardBackground,
+                    margin: const EdgeInsets.only(bottom: 8),
+                    child: ListTile(
+                      onTap: () => _showRecordDetailsModal(item),
+                      title: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
+                          Expanded(
+                            child: Text(
+                              '${item.familyCode} · ${item.farmerName} (${item.village})',
+                              style: const TextStyle(fontWeight: FontWeight.bold, color: AppTheme.emeraldLight, fontSize: 13),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                             decoration: BoxDecoration(
-                              color: AppTheme.amberGold.withOpacity(0.15),
-                              borderRadius: BorderRadius.circular(4),
-                              border: Border.all(color: AppTheme.amberGold.withOpacity(0.4)),
+                              color: item.isSynced ? AppTheme.emeraldPrimary.withOpacity(0.15) : AppTheme.amberGold.withOpacity(0.15),
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(color: item.isSynced ? AppTheme.emeraldPrimary : AppTheme.amberGold),
                             ),
                             child: Text(
-                              formattedId,
-                              style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: AppTheme.amberGold),
+                              item.isSynced ? '✓ Synced' : '⏳ Offline',
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.bold,
+                                color: item.isSynced ? AppTheme.emeraldLight : AppTheme.amberGold,
+                              ),
                             ),
                           ),
-                          const SizedBox(width: 6),
-                          if (item.status != 'PENDING')
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                              decoration: BoxDecoration(
-                                color: AppTheme.skyBlue.withOpacity(0.15),
-                                borderRadius: BorderRadius.circular(4),
-                              ),
-                              child: Text(
-                                item.status,
-                                style: const TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: AppTheme.skyBlue),
-                              ),
-                            ),
                         ],
                       ),
-                      const SizedBox(height: 3),
-                      Text(
-                        '${item.variety} (${item.grade}) · Weight: ${item.totalWeight.round()} kg (${item.sacks} Sacks)\nNet Payment: ${numberFormat.format(item.netPayment.toInt())} KHR · $dateStr',
-                        style: const TextStyle(fontSize: 11, color: AppTheme.textMuted),
+                      subtitle: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const SizedBox(height: 2),
+                          Row(
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                                decoration: BoxDecoration(
+                                  color: AppTheme.amberGold.withOpacity(0.15),
+                                  borderRadius: BorderRadius.circular(4),
+                                  border: Border.all(color: AppTheme.amberGold.withOpacity(0.4)),
+                                ),
+                                child: Text(
+                                  formattedId,
+                                  style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: AppTheme.amberGold),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              if (item.status != 'PENDING')
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                                  decoration: BoxDecoration(
+                                    color: AppTheme.skyBlue.withOpacity(0.15),
+                                    borderRadius: BorderRadius.circular(4),
+                                  ),
+                                  child: Text(
+                                    item.status,
+                                    style: const TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: AppTheme.skyBlue),
+                                  ),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            '${item.variety} (${item.grade}) · Weight: ${item.totalWeight.round()} kg (${item.sacks} Sacks)\nNet Payment: ${numberFormat.format(item.netPayment.toInt())} KHR · $dateStr',
+                            style: const TextStyle(fontSize: 11, color: AppTheme.textMuted),
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
-                  trailing: Icon(
-                    isLocked ? Icons.lock_outline : Icons.chevron_right,
-                    color: isLocked ? AppTheme.textMuted : AppTheme.skyBlue,
-                    size: 18,
-                  ),
-                ),
-              );
-            },
+                      trailing: Icon(
+                        isLocked ? Icons.lock_outline : Icons.chevron_right,
+                        color: isLocked ? AppTheme.textMuted : AppTheme.skyBlue,
+                        size: 18,
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
           );
 
     return Container(
@@ -1389,13 +1426,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
             },
           ),
           const SizedBox(height: 12),
-          if (isTabletSplit && filteredHistory.isNotEmpty)
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 740),
-              child: listWidget,
-            )
-          else
-            listWidget,
+          listWidget,
         ],
       ),
     );

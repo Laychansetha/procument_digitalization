@@ -10,6 +10,12 @@ import '../models/transport_record.dart';
 class AppDatabase {
   static final AppDatabase instance = AppDatabase._init();
   static Database? _database;
+  static Future<Database>? _dbInitFuture;
+
+  /// Android's SQLite CursorWindow has a hard 2 MB per-row limit.
+  /// Never persist an inline `data:` Base64 string above 1.4 MB into SQLite
+  /// (local file paths and `/uploads/...` server URLs are tiny and unaffected).
+  static const int maxInlineDataUrlChars = 1400000;
 
   @visibleForTesting
   static bool useInMemoryForTest = false;
@@ -24,6 +30,17 @@ class AppDatabase {
     _webTransports.clear();
   }
 
+  /// Strips oversized inline Base64 data URIs (>1.4 MB) before writing to SQLite
+  /// so a single photo can never trigger Android's fatal `SQLiteBlobTooBigException`.
+  static String? sanitizeInlineMediaForSqlite(String? value) {
+    if (value == null) return null;
+    if (value.startsWith('data:') && value.length > maxInlineDataUrlChars) {
+      debugPrint('⚠️ Skipped persisting oversized inline media (${value.length} chars) into SQLite to protect CursorWindow.');
+      return null;
+    }
+    return value;
+  }
+
   /// Notifies listeners (e.g. HomeDashboard & Form Screens) whenever local SQLite records change
   final ValueNotifier<int> dbChangeNotifier = ValueNotifier<int>(0);
 
@@ -31,7 +48,7 @@ class AppDatabase {
     dbChangeNotifier.value++;
   }
 
-  // In-Memory Storage Fallback for Web platform
+  // In-Memory Storage Fallback for Web platform & Unit Tests
   final List<SpecsRecord> _webSpecs = [];
   final List<FarmerProfile> _webFarmers = [];
   final List<PurchaseRecord> _webPurchases = [];
@@ -39,11 +56,20 @@ class AppDatabase {
 
   AppDatabase._init();
 
+  /// Thread/async-safe singleton database getter.
+  /// Shares a single initialization Future so concurrent startup queries
+  /// never call `openDatabase()` simultaneously.
   Future<Database?> get database async {
     if (_useInMemory) return null;
-    if (_database != null) return _database!;
-    _database = await _initDB('ibis_field_local.db');
-    return _database;
+    if (_database != null && _database!.isOpen) return _database!;
+    _dbInitFuture ??= _initDB('ibis_field_local.db').then((db) {
+      _database = db;
+      return db;
+    }).catchError((Object err, StackTrace stack) {
+      _dbInitFuture = null;
+      Error.throwWithStackTrace(err, stack);
+    });
+    return _dbInitFuture!;
   }
 
   Future<Database> _initDB(String filePath) async {
@@ -53,6 +79,13 @@ class AppDatabase {
     return await openDatabase(
       path,
       version: 7,
+      onConfigure: (db) async {
+        try {
+          await db.rawQuery('PRAGMA busy_timeout = 5000');
+        } catch (e) {
+          debugPrint('SQLite PRAGMA busy_timeout skipped: $e');
+        }
+      },
       onCreate: _createDB,
       onUpgrade: _onUpgrade,
     );
@@ -216,27 +249,82 @@ class AppDatabase {
     ''');
   }
 
+  /// Safely maps a list of SQLite rows, skipping only individually unreadable rows
+  /// rather than crashing the entire table query.
+  List<T> _mapRowsSafely<T>(List<Map<String, dynamic>> rows, T Function(Map<String, dynamic>) mapper, String table) {
+    final result = <T>[];
+    for (final row in rows) {
+      try {
+        result.add(mapper(row));
+      } catch (e) {
+        debugPrint('⚠️ Skipping malformed row in $table (id=${row['id']}): $e');
+      }
+    }
+    return result;
+  }
+
+  /// Data-safe fallback reader when Android throws `SQLiteBlobTooBigException`
+  /// because a legacy row contains a >2 MB Base64 photo inside a blob/text column.
+  /// Reads rows one-by-one and omits only the oversized media column for that specific row,
+  /// preserving 100% of operational & unsynced data without crashing.
+  Future<List<Map<String, dynamic>>> _queryRowsWithCursorFallback(
+    Database db, {
+    required String table,
+    required List<String> safeColumnsWithoutBlob,
+  }) async {
+    try {
+      return await db.query(table, orderBy: 'createdAt DESC');
+    } catch (e) {
+      debugPrint('⚠️ Bulk query on $table failed (likely CursorWindow >2MB row): $e. Falling back to row-by-row recovery.');
+      final idRows = await db.query(table, columns: ['id'], orderBy: 'createdAt DESC');
+      final recovered = <Map<String, dynamic>>[];
+      for (final idRow in idRows) {
+        final rowId = idRow['id']?.toString();
+        if (rowId == null || rowId.isEmpty) continue;
+        try {
+          final fullRows = await db.query(table, where: 'id = ?', whereArgs: [rowId], limit: 1);
+          if (fullRows.isNotEmpty) recovered.add(fullRows.first);
+        } catch (rowErr) {
+          debugPrint('⚠️ Recovering oversized $table row $rowId without giant media blob: $rowErr');
+          try {
+            final safeRows = await db.query(
+              table,
+              columns: safeColumnsWithoutBlob,
+              where: 'id = ?',
+              whereArgs: [rowId],
+              limit: 1,
+            );
+            if (safeRows.isNotEmpty) recovered.add(safeRows.first);
+          } catch (innerErr) {
+            debugPrint('⚠️ Unable to recover row $rowId in $table: $innerErr');
+          }
+        }
+      }
+      return recovered;
+    }
+  }
+
   // --- Quality Specs ---
-  Future<void> insertSpecs(SpecsRecord record) async {
+  Future<void> insertSpecs(SpecsRecord record, {bool notify = true}) async {
     if (_useInMemory) {
       _webSpecs.removeWhere((e) => e.id == record.id);
       _webSpecs.add(record);
-      notifyDbChanged();
+      if (notify) notifyDbChanged();
       return;
     }
     final db = await instance.database;
     await db!.insert('quality_specs', record.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
-    notifyDbChanged();
+    if (notify) notifyDbChanged();
   }
 
-  Future<void> upsertSpecsBatch(List<SpecsRecord> records) async {
+  Future<void> upsertSpecsBatch(List<SpecsRecord> records, {bool notify = true}) async {
     if (records.isEmpty) return;
     if (_useInMemory) {
       for (final record in records) {
         _webSpecs.removeWhere((e) => e.id == record.id);
         _webSpecs.add(record);
       }
-      notifyDbChanged();
+      if (notify) notifyDbChanged();
       return;
     }
     final db = await instance.database;
@@ -245,115 +333,180 @@ class AppDatabase {
       batch.insert('quality_specs', record.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
     }
     await batch.commit(noResult: true);
-    notifyDbChanged();
+    if (notify) notifyDbChanged();
   }
 
   Future<List<SpecsRecord>> getAllSpecs() async {
     if (_useInMemory) {
-      _webSpecs.sort((a, b) => b.createdAt.compareTo(a.createdAt));
-      return _webSpecs;
+      final copy = List<SpecsRecord>.from(_webSpecs);
+      copy.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      return copy;
     }
     final db = await instance.database;
     final result = await db!.query('quality_specs', orderBy: 'createdAt DESC');
-    return result.map((json) => SpecsRecord.fromMap(json)).toList();
+    return _mapRowsSafely(result, SpecsRecord.fromMap, 'quality_specs');
   }
 
-  Future<void> deleteSpecs(String id) async {
+  Future<void> deleteSpecs(String id, {bool notify = true}) async {
     if (_useInMemory) {
       _webSpecs.removeWhere((e) => e.id == id);
-      notifyDbChanged();
+      if (notify) notifyDbChanged();
       return;
     }
     final db = await instance.database;
     await db!.delete('quality_specs', where: 'id = ?', whereArgs: [id]);
-    notifyDbChanged();
+    if (notify) notifyDbChanged();
   }
 
   // --- Farmer Profiles ---
-  Future<void> insertFarmer(FarmerProfile record) async {
+  Future<void> insertFarmer(FarmerProfile record, {bool notify = true}) async {
+    final safeMap = record.toMap();
+    safeMap['bankDocumentUrl'] = sanitizeInlineMediaForSqlite(record.bankDocumentUrl);
+
     if (_useInMemory) {
-      _webFarmers.removeWhere((e) => e.id == record.id);
-      _webFarmers.add(record);
-      notifyDbChanged();
+      final sanitized = FarmerProfile.fromMap(safeMap);
+      _webFarmers.removeWhere((e) => e.id == sanitized.id);
+      _webFarmers.add(sanitized);
+      if (notify) notifyDbChanged();
       return;
     }
     final db = await instance.database;
-    await db!.insert('farmer_profiles', record.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
-    notifyDbChanged();
+    await db!.insert('farmer_profiles', safeMap, conflictAlgorithm: ConflictAlgorithm.replace);
+    if (notify) notifyDbChanged();
   }
 
-  Future<void> upsertFarmersBatch(List<FarmerProfile> records) async {
+  Future<void> upsertFarmersBatch(List<FarmerProfile> records, {bool notify = true}) async {
     if (records.isEmpty) return;
     if (_useInMemory) {
       for (final record in records) {
-        _webFarmers.removeWhere((e) => e.id == record.id);
-        _webFarmers.add(record);
+        final safeMap = record.toMap();
+        safeMap['bankDocumentUrl'] = sanitizeInlineMediaForSqlite(record.bankDocumentUrl);
+        final sanitized = FarmerProfile.fromMap(safeMap);
+        _webFarmers.removeWhere((e) => e.id == sanitized.id);
+        _webFarmers.add(sanitized);
       }
-      notifyDbChanged();
+      if (notify) notifyDbChanged();
       return;
     }
     final db = await instance.database;
     final batch = db!.batch();
     for (final record in records) {
-      batch.insert('farmer_profiles', record.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+      final safeMap = record.toMap();
+      safeMap['bankDocumentUrl'] = sanitizeInlineMediaForSqlite(record.bankDocumentUrl);
+      batch.insert('farmer_profiles', safeMap, conflictAlgorithm: ConflictAlgorithm.replace);
     }
     await batch.commit(noResult: true);
-    notifyDbChanged();
+    if (notify) notifyDbChanged();
   }
 
   Future<List<FarmerProfile>> getAllFarmers() async {
     if (_useInMemory) {
-      _webFarmers.sort((a, b) => b.createdAt.compareTo(a.createdAt));
-      return _webFarmers;
+      final copy = List<FarmerProfile>.from(_webFarmers);
+      copy.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      return copy;
     }
     final db = await instance.database;
-    final result = await db!.query('farmer_profiles', orderBy: 'createdAt DESC');
-    return result.map((json) => FarmerProfile.fromMap(json)).toList();
+    final result = await _queryRowsWithCursorFallback(
+      db!,
+      table: 'farmer_profiles',
+      safeColumnsWithoutBlob: const [
+        'id',
+        'serverRecordId',
+        'familyCode',
+        'farmerName',
+        'village',
+        'phone',
+        'paymentMethod',
+        'bankName',
+        'accountNumber',
+        'accountHolder',
+        'relationship',
+        'createdAt',
+        'isSynced',
+        'syncError',
+      ],
+    );
+    return _mapRowsSafely(result, FarmerProfile.fromMap, 'farmer_profiles');
   }
 
-  Future<void> deleteFarmer(String id) async {
+  Future<void> deleteFarmer(String id, {bool notify = true}) async {
     if (_useInMemory) {
       _webFarmers.removeWhere((e) => e.id == id);
-      notifyDbChanged();
+      if (notify) notifyDbChanged();
       return;
     }
     final db = await instance.database;
     await db!.delete('farmer_profiles', where: 'id = ?', whereArgs: [id]);
-    notifyDbChanged();
+    if (notify) notifyDbChanged();
   }
 
   // --- Purchase Records ---
-  Future<void> insertPurchase(PurchaseRecord record) async {
+  Future<void> insertPurchase(PurchaseRecord record, {bool notify = true}) async {
+    final safeMap = record.toMap();
+    safeMap['signatureFarmer'] = sanitizeInlineMediaForSqlite(record.signatureFarmer);
+    safeMap['signatureStaff'] = sanitizeInlineMediaForSqlite(record.signatureStaff);
+
     if (_useInMemory) {
-      _webPurchases.removeWhere((e) => e.id == record.id);
-      _webPurchases.add(record);
-      notifyDbChanged();
+      final sanitized = PurchaseRecord.fromMap(safeMap);
+      _webPurchases.removeWhere((e) => e.id == sanitized.id);
+      _webPurchases.add(sanitized);
+      if (notify) notifyDbChanged();
       return;
     }
     final db = await instance.database;
-    await db!.insert('purchase_records', record.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
-    notifyDbChanged();
+    await db!.insert('purchase_records', safeMap, conflictAlgorithm: ConflictAlgorithm.replace);
+    if (notify) notifyDbChanged();
   }
 
   Future<List<PurchaseRecord>> getAllPurchases() async {
     if (_useInMemory) {
-      _webPurchases.sort((a, b) => b.createdAt.compareTo(a.createdAt));
-      return _webPurchases;
+      final copy = List<PurchaseRecord>.from(_webPurchases);
+      copy.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      return copy;
     }
     final db = await instance.database;
-    final result = await db!.query('purchase_records', orderBy: 'createdAt DESC');
-    return result.map((json) => PurchaseRecord.fromMap(json)).toList();
+    final result = await _queryRowsWithCursorFallback(
+      db!,
+      table: 'purchase_records',
+      safeColumnsWithoutBlob: const [
+        'id',
+        'serverRecordId',
+        'familyCode',
+        'farmerName',
+        'village',
+        'variety',
+        'grade',
+        'standardPrice',
+        'additionalPrice',
+        'finalPrice',
+        'sackWeightsJson',
+        'totalWeight',
+        'totalPayment',
+        'seedBorrowed',
+        'seedRepayment',
+        'seedDeduction',
+        'additionalPremium',
+        'netPayment',
+        'specsRecordId',
+        'transportRecordId',
+        'status',
+        'createdAt',
+        'isSynced',
+        'syncError',
+      ],
+    );
+    return _mapRowsSafely(result, PurchaseRecord.fromMap, 'purchase_records');
   }
 
-  Future<void> deletePurchase(String id) async {
+  Future<void> deletePurchase(String id, {bool notify = true}) async {
     if (_useInMemory) {
       _webPurchases.removeWhere((e) => e.id == id);
-      notifyDbChanged();
+      if (notify) notifyDbChanged();
       return;
     }
     final db = await instance.database;
     await db!.delete('purchase_records', where: 'id = ?', whereArgs: [id]);
-    notifyDbChanged();
+    if (notify) notifyDbChanged();
   }
 
   Future<List<PurchaseRecord>> getPurchasesForTransport(String transportId, [List<String>? selectedIds]) async {
@@ -369,7 +522,7 @@ class AppDatabase {
 
   /// Links selected purchase records to a transport record (status -> IN_TRANSIT)
   /// and unlinks any previously assigned purchases that were removed (status -> PENDING)
-  Future<void> assignPurchasesToTransport(String transportId, List<String> purchaseIds) async {
+  Future<void> assignPurchasesToTransport(String transportId, List<String> purchaseIds, {bool notify = true}) async {
     final allPurchases = await getAllPurchases();
     final selectedSet = purchaseIds.toSet();
 
@@ -407,7 +560,7 @@ class AppDatabase {
           isSynced: p.isSynced,
           syncError: p.syncError,
         );
-        await insertPurchase(updated);
+        await insertPurchase(updated, notify: false);
       } else if (!isSelected && p.transportRecordId == transportId) {
         final updated = PurchaseRecord(
           id: p.id,
@@ -438,49 +591,76 @@ class AppDatabase {
           isSynced: p.isSynced,
           syncError: p.syncError,
         );
-        await insertPurchase(updated);
+        await insertPurchase(updated, notify: false);
       }
     }
-    notifyDbChanged();
+    if (notify) notifyDbChanged();
   }
 
   /// Unlinks all purchase records from a deleted transport record back to PENDING
-  Future<void> unassignPurchasesFromTransport(String transportId) async {
-    await assignPurchasesToTransport(transportId, const []);
+  Future<void> unassignPurchasesFromTransport(String transportId, {bool notify = true}) async {
+    await assignPurchasesToTransport(transportId, const [], notify: notify);
   }
 
   // --- Transport Records ---
-  Future<void> insertTransport(TransportRecord record) async {
+  Future<void> insertTransport(TransportRecord record, {bool notify = true}) async {
+    final safeMap = record.toMap();
+    safeMap['truckPhotoUrl'] = sanitizeInlineMediaForSqlite(record.truckPhotoUrl);
+    safeMap['driverSignature'] = sanitizeInlineMediaForSqlite(record.driverSignature);
+
     if (_useInMemory) {
-      _webTransports.removeWhere((e) => e.id == record.id);
-      _webTransports.add(record);
-      notifyDbChanged();
+      final sanitized = TransportRecord.fromMap(safeMap);
+      _webTransports.removeWhere((e) => e.id == sanitized.id);
+      _webTransports.add(sanitized);
+      if (notify) notifyDbChanged();
       return;
     }
     final db = await instance.database;
-    await db!.insert('transport_records', record.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
-    notifyDbChanged();
+    await db!.insert('transport_records', safeMap, conflictAlgorithm: ConflictAlgorithm.replace);
+    if (notify) notifyDbChanged();
   }
 
   Future<List<TransportRecord>> getAllTransports() async {
     if (_useInMemory) {
-      _webTransports.sort((a, b) => b.createdAt.compareTo(a.createdAt));
-      return _webTransports;
+      final copy = List<TransportRecord>.from(_webTransports);
+      copy.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      return copy;
     }
     final db = await instance.database;
-    final result = await db!.query('transport_records', orderBy: 'createdAt DESC');
-    return result.map((json) => TransportRecord.fromMap(json)).toList();
+    final result = await _queryRowsWithCursorFallback(
+      db!,
+      table: 'transport_records',
+      safeColumnsWithoutBlob: const [
+        'id',
+        'serverRecordId',
+        'driverName',
+        'plateNumber',
+        'mobileNumber',
+        'truckCleaned',
+        'loadingLocation',
+        'destinationWarehouse',
+        'notes',
+        'totalSacks',
+        'totalFieldWeight',
+        'selectedPurchaseIdsJson',
+        'status',
+        'createdAt',
+        'isSynced',
+        'syncError',
+      ],
+    );
+    return _mapRowsSafely(result, TransportRecord.fromMap, 'transport_records');
   }
 
-  Future<void> deleteTransport(String id) async {
+  Future<void> deleteTransport(String id, {bool notify = true}) async {
     if (_useInMemory) {
       _webTransports.removeWhere((e) => e.id == id);
-      notifyDbChanged();
+      if (notify) notifyDbChanged();
       return;
     }
     final db = await instance.database;
     await db!.delete('transport_records', where: 'id = ?', whereArgs: [id]);
-    notifyDbChanged();
+    if (notify) notifyDbChanged();
   }
 
   // --- Sync Count ---

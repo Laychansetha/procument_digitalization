@@ -1,7 +1,9 @@
 import 'dart:convert';
-import 'package:http/http.dart' as http;
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../config/app_config.dart';
+import '../utils/safe_parse.dart';
+import 'api_service.dart';
 
 class AuthResult {
   final bool success;
@@ -39,7 +41,7 @@ class AuthService {
 
     try {
       final uri = Uri.parse('${AppConfig.baseUrl}/api/auth/mobile-login');
-      final response = await http
+      final response = await ApiService.sharedClient
           .post(
             uri,
             headers: {'Content-Type': 'application/json'},
@@ -50,10 +52,14 @@ class AuthService {
           )
           .timeout(const Duration(seconds: 8));
 
-      final data = jsonDecode(response.body);
+      final data = SafeParse.tryJsonDecode(response.body);
+      if (data is! Map<String, dynamic>) {
+        // Non-JSON response (e.g., captive portal or gateway HTML) -> treat as unreachable
+        throw const FormatException('Unexpected non-JSON authentication response');
+      }
 
-      if (response.statusCode == 200 && data['success'] == true) {
-        final user = data['user'] as Map<String, dynamic>;
+      if (response.statusCode == 200 && data['success'] == true && data['user'] is Map) {
+        final user = Map<String, dynamic>.from(data['user'] as Map);
 
         // Save active session locally
         await prefs.setBool(keyIsLoggedIn, true);
@@ -74,10 +80,11 @@ class AuthService {
           userData: user,
         );
       } else {
-        final errorMsg = data['error'] ?? 'Authentication failed. Please check credentials.';
+        final errorMsg = data['error']?.toString() ?? 'Authentication failed. Please check credentials.';
         return AuthResult(success: false, message: errorMsg);
       }
     } catch (e) {
+      debugPrint('⚠️ Online login fallback to offline cache: $e');
       // Server unreachable (offline mode) — check cached credentials
       final cachedEmail = prefs.getString(keyCachedEmail);
       final cachedPassword = prefs.getString(keyCachedPassword);
@@ -88,30 +95,33 @@ class AuthService {
           cachedUserJson != null &&
           (cachedEmail == cleanEmail.toLowerCase() || cachedEmail == cleanEmail) &&
           cachedPassword == cleanPassword) {
-        final user = jsonDecode(cachedUserJson) as Map<String, dynamic>;
-        final cachedRole = (user['role']?.toString() ?? '').toUpperCase();
-        if (cachedRole != 'FIELD') {
+        final decoded = SafeParse.tryJsonDecode(cachedUserJson);
+        if (decoded is Map) {
+          final user = Map<String, dynamic>.from(decoded);
+          final cachedRole = (user['role']?.toString() ?? '').toUpperCase();
+          if (cachedRole != 'FIELD') {
+            return AuthResult(
+              success: false,
+              message: cachedRole == 'OBSERVER'
+                  ? 'Access denied. Observer accounts have Web Access Only and cannot log in to the Mobile Field App.'
+                  : 'Access denied. Only Field Team accounts can access the Mobile Field App.',
+            );
+          }
+
+          // Set session state for offline mode
+          await prefs.setBool(keyIsLoggedIn, true);
+          await prefs.setString(keyUserId, user['id']?.toString() ?? '');
+          await prefs.setString(keyUserName, user['name']?.toString() ?? '');
+          await prefs.setString(keyUserEmail, user['email']?.toString() ?? '');
+          await prefs.setString(keyUserRole, user['role']?.toString() ?? '');
+          await prefs.setString(keyAssignedProvinces, user['assignedProvinces']?.toString() ?? '');
+
           return AuthResult(
-            success: false,
-            message: cachedRole == 'OBSERVER'
-                ? 'Access denied. Observer accounts have Web Access Only and cannot log in to the Mobile Field App.'
-                : 'Access denied. Only Field Team accounts can access the Mobile Field App.',
+            success: true,
+            message: '⚡ Offline Mode: Authenticated using saved credentials.',
+            userData: user,
           );
         }
-
-        // Set session state for offline mode
-        await prefs.setBool(keyIsLoggedIn, true);
-        await prefs.setString(keyUserId, user['id']?.toString() ?? '');
-        await prefs.setString(keyUserName, user['name']?.toString() ?? '');
-        await prefs.setString(keyUserEmail, user['email']?.toString() ?? '');
-        await prefs.setString(keyUserRole, user['role']?.toString() ?? '');
-        await prefs.setString(keyAssignedProvinces, user['assignedProvinces']?.toString() ?? '');
-
-        return AuthResult(
-          success: true,
-          message: '⚡ Offline Mode: Authenticated using saved credentials.',
-          userData: user,
-        );
       }
 
       return AuthResult(
@@ -123,39 +133,61 @@ class AuthService {
 
   /// Check if an active session exists
   static Future<bool> isLoggedIn() async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(keyIsLoggedIn) ?? false;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.getBool(keyIsLoggedIn) ?? false;
+    } catch (_) {
+      return false;
+    }
   }
 
   /// Retrieve current user info
   static Future<Map<String, String>> getUserInfo() async {
-    final prefs = await SharedPreferences.getInstance();
-    return {
-      'id': prefs.getString(keyUserId) ?? '',
-      'name': prefs.getString(keyUserName) ?? 'Field Inspector',
-      'email': prefs.getString(keyUserEmail) ?? '',
-      'role': prefs.getString(keyUserRole) ?? 'FIELD',
-      'assignedProvinces': prefs.getString(keyAssignedProvinces) ?? '',
-    };
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return {
+        'id': prefs.getString(keyUserId) ?? '',
+        'name': prefs.getString(keyUserName) ?? 'Field Inspector',
+        'email': prefs.getString(keyUserEmail) ?? '',
+        'role': prefs.getString(keyUserRole) ?? 'FIELD',
+        'assignedProvinces': prefs.getString(keyAssignedProvinces) ?? '',
+      };
+    } catch (_) {
+      return {
+        'id': '',
+        'name': 'Field Inspector',
+        'email': '',
+        'role': 'FIELD',
+        'assignedProvinces': '',
+      };
+    }
   }
 
   /// Get list of assigned provinces for the current user
   static Future<List<String>> getAssignedProvinceList() async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(keyAssignedProvinces) ?? '';
-    if (raw.trim().isEmpty) return [];
-    return raw.split(',').map((p) => p.trim()).where((p) => p.isNotEmpty).toList();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(keyAssignedProvinces) ?? '';
+      if (raw.trim().isEmpty) return [];
+      return raw.split(',').map((p) => p.trim()).where((p) => p.isNotEmpty).toList();
+    } catch (_) {
+      return [];
+    }
   }
 
   /// Log out current user session while preserving cached offline credentials
   static Future<void> logout() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(keyIsLoggedIn, false);
-    await prefs.remove(keyUserId);
-    await prefs.remove(keyUserName);
-    await prefs.remove(keyUserEmail);
-    await prefs.remove(keyUserRole);
-    await prefs.remove(keyAssignedProvinces);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(keyIsLoggedIn, false);
+      await prefs.remove(keyUserId);
+      await prefs.remove(keyUserName);
+      await prefs.remove(keyUserEmail);
+      await prefs.remove(keyUserRole);
+      await prefs.remove(keyAssignedProvinces);
+    } catch (e) {
+      debugPrint('⚠️ Error clearing session during logout: $e');
+    }
     // Note: Cached email & password are kept so the user can log back in offline!
   }
 }

@@ -1,11 +1,9 @@
 import 'dart:convert';
-import 'dart:io';
-import 'package:flutter/foundation.dart';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:signature/signature.dart';
-import '../../config/app_config.dart';
 import '../../config/theme.dart';
 import '../../database/app_database.dart';
 import '../../database/config_dao.dart';
@@ -14,6 +12,7 @@ import '../../models/transport_record.dart';
 import '../../services/auth_service.dart';
 import '../../utils/app_notification.dart';
 import '../../utils/id_formatter.dart';
+import '../../widgets/safe_media_image.dart';
 import '../../widgets/searchable_village_select.dart';
 
 class TransportFormScreen extends StatefulWidget {
@@ -30,6 +29,7 @@ class _TransportFormScreenState extends State<TransportFormScreen> {
   final _mobileNumberController = TextEditingController();
   final _modalSearchController = TextEditingController();
   final _historySearchController = TextEditingController();
+  final _historyScrollController = ScrollController();
 
   final SignatureController _driverSignatureController = SignatureController(
     penStrokeWidth: 3,
@@ -56,7 +56,6 @@ class _TransportFormScreenState extends State<TransportFormScreen> {
     super.initState();
     _loadAvailablePurchases();
     _loadHistory();
-    ConfigDao.instance.fetchRemoteConfig();
     AppDatabase.instance.dbChangeNotifier.addListener(_onDbChanged);
     ConfigDao.instance.configChangeNotifier.addListener(_onConfigChanged);
   }
@@ -116,7 +115,12 @@ class _TransportFormScreenState extends State<TransportFormScreen> {
 
     if (source != null) {
       try {
-        final image = await picker.pickImage(source: source, imageQuality: 75);
+        final image = await picker.pickImage(
+          source: source,
+          maxWidth: 1280,
+          maxHeight: 1280,
+          imageQuality: 70,
+        );
         if (image != null && mounted) {
           setState(() {
             _truckPhotoPath = image.path;
@@ -139,32 +143,41 @@ class _TransportFormScreenState extends State<TransportFormScreen> {
     _mobileNumberController.dispose();
     _modalSearchController.dispose();
     _historySearchController.dispose();
+    _historyScrollController.dispose();
     _driverSignatureController.dispose();
     super.dispose();
   }
 
   Future<void> _loadAvailablePurchases() async {
-    final allPurchases = await AppDatabase.instance.getAllPurchases();
-    final userProvinces = await AuthService.getAssignedProvinceList();
-    final allowedVillages = ConfigDao.instance.getVillagesForProvinces(userProvinces);
+    try {
+      final allPurchases = await AppDatabase.instance.getAllPurchases();
+      final userProvinces = await AuthService.getAssignedProvinceList();
+      final allowedVillages = ConfigDao.instance.getVillagesForProvinces(userProvinces);
 
-    final filtered = (userProvinces.isEmpty || userProvinces.length >= 4)
-        ? allPurchases
-        : allPurchases.where((p) => allowedVillages.contains(p.village)).toList();
+      final filtered = (userProvinces.isEmpty || userProvinces.length >= 4)
+          ? allPurchases
+          : allPurchases.where((p) => allowedVillages.contains(p.village)).toList();
 
-    if (mounted) {
-      setState(() {
-        _availablePurchases = filtered;
-      });
+      if (mounted) {
+        setState(() {
+          _availablePurchases = filtered;
+        });
+      }
+    } catch (e) {
+      debugPrint('⚠️ Error loading available purchases in transport screen: $e');
     }
   }
 
   Future<void> _loadHistory() async {
-    final list = await AppDatabase.instance.getAllTransports();
-    if (mounted) {
-      setState(() {
-        _localHistory = list;
-      });
+    try {
+      final list = await AppDatabase.instance.getAllTransports();
+      if (mounted) {
+        setState(() {
+          _localHistory = list;
+        });
+      }
+    } catch (e) {
+      debugPrint('⚠️ Error loading transport history: $e');
     }
   }
 
@@ -498,17 +511,17 @@ class _TransportFormScreenState extends State<TransportFormScreen> {
       );
 
       if (renamedOfflineId && _editingId != null) {
-        await AppDatabase.instance.unassignPurchasesFromTransport(_editingId!);
-        await AppDatabase.instance.deleteTransport(_editingId!);
+        await AppDatabase.instance.unassignPurchasesFromTransport(_editingId!, notify: false);
+        await AppDatabase.instance.deleteTransport(_editingId!, notify: false);
       }
-      await AppDatabase.instance.insertTransport(record);
+      await AppDatabase.instance.insertTransport(record, notify: false);
       await AppDatabase.instance.assignPurchasesToTransport(record.id, record.selectedPurchaseIds);
 
       if (mounted) {
         AppNotification.showSuccess(context, isEditing ? 'Transport Record Updated' : 'Transport Manifest Saved ($recordId)');
+        _resetForm();
       }
 
-      _resetForm();
       await _loadAvailablePurchases();
       await _loadHistory();
     } catch (e) {
@@ -576,15 +589,22 @@ class _TransportFormScreenState extends State<TransportFormScreen> {
     );
 
     if (confirm == true) {
-      await AppDatabase.instance.unassignPurchasesFromTransport(item.id);
-      await AppDatabase.instance.deleteTransport(item.id);
-      if (_editingId == item.id) {
-        _resetForm();
-      }
-      await _loadAvailablePurchases();
-      await _loadHistory();
-      if (mounted) {
-        AppNotification.showSuccess(context, 'Transport Manifest Deleted');
+      try {
+        await AppDatabase.instance.unassignPurchasesFromTransport(item.id, notify: false);
+        await AppDatabase.instance.deleteTransport(item.id);
+        if (mounted && _editingId == item.id) {
+          _resetForm();
+        }
+        await _loadAvailablePurchases();
+        await _loadHistory();
+        if (mounted) {
+          AppNotification.showSuccess(context, 'Transport Manifest Deleted');
+        }
+      } catch (e) {
+        debugPrint('⚠️ Error deleting transport manifest: $e');
+        if (mounted) {
+          AppNotification.showError(context, 'Failed to delete transport manifest.');
+        }
       }
     }
   }
@@ -683,17 +703,12 @@ class _TransportFormScreenState extends State<TransportFormScreen> {
                           height: 120,
                           width: double.infinity,
                           color: Colors.black26,
-                          child: item.truckPhotoUrl!.startsWith('data:image/')
-                              ? Image.memory(base64Decode(item.truckPhotoUrl!.split(',')[1]), fit: BoxFit.cover)
-                              : item.truckPhotoUrl!.startsWith('http://') || item.truckPhotoUrl!.startsWith('https://') || item.truckPhotoUrl!.startsWith('/uploads/')
-                                  ? Image.network(
-                                      item.truckPhotoUrl!.startsWith('/uploads/') ? '${AppConfig.baseUrl}${item.truckPhotoUrl}' : item.truckPhotoUrl!,
-                                      fit: BoxFit.cover,
-                                      errorBuilder: (ctx, _, __) => const Center(child: Icon(Icons.broken_image, color: Colors.grey)),
-                                    )
-                                  : !kIsWeb && File(item.truckPhotoUrl!).existsSync()
-                                      ? Image.file(File(item.truckPhotoUrl!), fit: BoxFit.cover)
-                                      : const Center(child: Icon(Icons.image, color: AppTheme.skyBlue, size: 32)),
+                          child: SafeMediaImage(
+                            source: item.truckPhotoUrl,
+                            maxDecodeWidth: 640,
+                            fit: BoxFit.cover,
+                            fallback: const Center(child: Icon(Icons.broken_image, color: Colors.grey)),
+                          ),
                         ),
                       ),
                     ],
@@ -726,10 +741,11 @@ class _TransportFormScreenState extends State<TransportFormScreen> {
                           height: 80,
                           width: double.infinity,
                           color: Colors.black26,
-                          child: Image.memory(
-                            base64Decode(item.driverSignature!.contains(',') ? item.driverSignature!.split(',')[1] : item.driverSignature!),
+                          child: SafeMediaImage(
+                            source: item.driverSignature,
+                            maxDecodeWidth: 480,
                             fit: BoxFit.contain,
-                            errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.draw, color: AppTheme.textMuted)),
+                            fallback: const Center(child: Icon(Icons.draw, color: AppTheme.textMuted)),
                           ),
                         ),
                       ),
@@ -1182,25 +1198,12 @@ class _TransportFormScreenState extends State<TransportFormScreen> {
                                 borderRadius: BorderRadius.circular(8),
                                 border: Border.all(color: AppTheme.skyBlue.withOpacity(0.3)),
                               ),
-                              child: _truckPhotoPath!.startsWith('data:image/')
-                                  ? Image.memory(
-                                      base64Decode(_truckPhotoPath!.split(',')[1]),
-                                      fit: BoxFit.cover,
-                                    )
-                                  : _truckPhotoPath!.startsWith('http://') || _truckPhotoPath!.startsWith('https://') || _truckPhotoPath!.startsWith('/uploads/')
-                                      ? Image.network(
-                                          _truckPhotoPath!.startsWith('/uploads/')
-                                              ? '${AppConfig.baseUrl}$_truckPhotoPath'
-                                              : _truckPhotoPath!,
-                                          fit: BoxFit.cover,
-                                          errorBuilder: (ctx, _, __) => const Center(child: Icon(Icons.broken_image, color: Colors.grey)),
-                                        )
-                                      : !kIsWeb && File(_truckPhotoPath!).existsSync()
-                                          ? Image.file(
-                                              File(_truckPhotoPath!),
-                                              fit: BoxFit.cover,
-                                            )
-                                          : const Center(child: Icon(Icons.image, color: AppTheme.skyBlue, size: 30)),
+                              child: SafeMediaImage(
+                                source: _truckPhotoPath,
+                                maxDecodeWidth: 480,
+                                fit: BoxFit.cover,
+                                fallback: const Center(child: Icon(Icons.image, color: AppTheme.skyBlue, size: 30)),
+                              ),
                             ),
                           ),
                           IconButton(
@@ -1302,12 +1305,11 @@ class _TransportFormScreenState extends State<TransportFormScreen> {
                                 child: Container(
                                   color: const Color(0xFF0F172A),
                                   padding: const EdgeInsets.all(6),
-                                  child: Image.memory(
-                                    base64Decode(_existingDriverSignatureBase64!.contains(',')
-                                        ? _existingDriverSignatureBase64!.split(',')[1]
-                                        : _existingDriverSignatureBase64!),
+                                  child: SafeMediaImage(
+                                    source: _existingDriverSignatureBase64,
+                                    maxDecodeWidth: 480,
                                     fit: BoxFit.contain,
-                                    errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.draw, color: AppTheme.textMuted)),
+                                    fallback: const Center(child: Icon(Icons.draw, color: AppTheme.textMuted)),
                                   ),
                                 ),
                               ),
@@ -1367,6 +1369,12 @@ class _TransportFormScreenState extends State<TransportFormScreen> {
   }
 
   Widget _buildHistorySection(List<TransportRecord> filteredHistory, {required bool isTabletSplit}) {
+    final double maxListHeight = isTabletSplit ? 680.0 : 480.0;
+    final double listHeight = math.min(
+      math.max(filteredHistory.length * 102.0, 108.0),
+      maxListHeight,
+    );
+
     final listWidget = filteredHistory.isEmpty
         ? Container(
             width: double.infinity,
@@ -1376,98 +1384,105 @@ class _TransportFormScreenState extends State<TransportFormScreen> {
               child: Text('No transport truck manifests recorded yet.', style: TextStyle(color: AppTheme.textMuted, fontSize: 12)),
             ),
           )
-        : ListView.builder(
-            shrinkWrap: true,
-            physics: isTabletSplit ? const AlwaysScrollableScrollPhysics() : const NeverScrollableScrollPhysics(),
-            itemCount: filteredHistory.length,
-            itemBuilder: (context, index) {
-              final item = filteredHistory[index];
-              final isLocked = item.status != 'EN_ROUTE' && item.status != 'REJECTED';
-              final formattedId = IdFormatter.formatTransportId(item);
-              final warehouseDisplay = ConfigDao.getWarehouseDisplay(item.destinationWarehouse);
+        : SizedBox(
+            height: listHeight,
+            child: Scrollbar(
+              controller: _historyScrollController,
+              child: ListView.builder(
+                controller: _historyScrollController,
+                primary: false,
+                physics: const AlwaysScrollableScrollPhysics(),
+                itemCount: filteredHistory.length,
+                itemBuilder: (context, index) {
+                  final item = filteredHistory[index];
+                  final isLocked = item.status != 'EN_ROUTE' && item.status != 'REJECTED';
+                  final formattedId = IdFormatter.formatTransportId(item);
+                  final warehouseDisplay = ConfigDao.getWarehouseDisplay(item.destinationWarehouse);
 
-              return Card(
-                color: isTabletSplit ? AppTheme.inputBackground : AppTheme.cardBackground,
-                margin: const EdgeInsets.only(bottom: 8),
-                child: ListTile(
-                  onTap: () => _showManifestDetailsModal(item),
-                  title: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'Truck: ${item.plateNumber} · Driver: ${item.driverName}',
-                          style: const TextStyle(fontWeight: FontWeight.bold, color: AppTheme.skyBlue, fontSize: 13),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: item.isSynced ? AppTheme.emeraldPrimary.withOpacity(0.15) : AppTheme.amberGold.withOpacity(0.15),
-                          borderRadius: BorderRadius.circular(6),
-                          border: Border.all(color: item.isSynced ? AppTheme.emeraldPrimary : AppTheme.amberGold),
-                        ),
-                        child: Text(
-                          item.isSynced ? '✓ Synced' : '⏳ Offline',
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.bold,
-                            color: item.isSynced ? AppTheme.emeraldLight : AppTheme.amberGold,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  subtitle: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const SizedBox(height: 2),
-                      Row(
+                  return Card(
+                    color: isTabletSplit ? AppTheme.inputBackground : AppTheme.cardBackground,
+                    margin: const EdgeInsets.only(bottom: 8),
+                    child: ListTile(
+                      onTap: () => _showManifestDetailsModal(item),
+                      title: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
+                          Expanded(
+                            child: Text(
+                              'Truck: ${item.plateNumber} · Driver: ${item.driverName}',
+                              style: const TextStyle(fontWeight: FontWeight.bold, color: AppTheme.skyBlue, fontSize: 13),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                             decoration: BoxDecoration(
-                              color: AppTheme.skyBlue.withOpacity(0.15),
-                              borderRadius: BorderRadius.circular(4),
-                              border: Border.all(color: AppTheme.skyBlue.withOpacity(0.4)),
+                              color: item.isSynced ? AppTheme.emeraldPrimary.withOpacity(0.15) : AppTheme.amberGold.withOpacity(0.15),
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(color: item.isSynced ? AppTheme.emeraldPrimary : AppTheme.amberGold),
                             ),
                             child: Text(
-                              formattedId,
-                              style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: AppTheme.skyBlue),
+                              item.isSynced ? '✓ Synced' : '⏳ Offline',
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.bold,
+                                color: item.isSynced ? AppTheme.emeraldLight : AppTheme.amberGold,
+                              ),
                             ),
                           ),
-                          const SizedBox(width: 6),
-                          if (item.status != 'EN_ROUTE')
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                              decoration: BoxDecoration(
-                                color: AppTheme.emeraldPrimary.withOpacity(0.15),
-                                borderRadius: BorderRadius.circular(4),
-                              ),
-                              child: Text(
-                                item.status,
-                                style: const TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: AppTheme.emeraldLight),
-                              ),
-                            ),
                         ],
                       ),
-                      const SizedBox(height: 3),
-                      Text(
-                        'From: ${item.loadingLocation} → To: $warehouseDisplay\nCargo: ${item.totalFieldWeight.round()} kg (${item.totalSacks} Bags · ${item.selectedPurchaseIds.length} Invoices)',
-                        style: const TextStyle(fontSize: 11, color: AppTheme.textMuted),
+                      subtitle: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const SizedBox(height: 2),
+                          Row(
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                                decoration: BoxDecoration(
+                                  color: AppTheme.skyBlue.withOpacity(0.15),
+                                  borderRadius: BorderRadius.circular(4),
+                                  border: Border.all(color: AppTheme.skyBlue.withOpacity(0.4)),
+                                ),
+                                child: Text(
+                                  formattedId,
+                                  style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: AppTheme.skyBlue),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              if (item.status != 'EN_ROUTE')
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                                  decoration: BoxDecoration(
+                                    color: AppTheme.emeraldPrimary.withOpacity(0.15),
+                                    borderRadius: BorderRadius.circular(4),
+                                  ),
+                                  child: Text(
+                                    item.status,
+                                    style: const TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: AppTheme.emeraldLight),
+                                  ),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            'From: ${item.loadingLocation} → To: $warehouseDisplay\nCargo: ${item.totalFieldWeight.round()} kg (${item.totalSacks} Bags · ${item.selectedPurchaseIds.length} Invoices)',
+                            style: const TextStyle(fontSize: 11, color: AppTheme.textMuted),
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
-                  trailing: Icon(
-                    isLocked ? Icons.lock_outline : Icons.chevron_right,
-                    color: isLocked ? AppTheme.textMuted : AppTheme.skyBlue,
-                    size: 18,
-                  ),
-                ),
-              );
-            },
+                      trailing: Icon(
+                        isLocked ? Icons.lock_outline : Icons.chevron_right,
+                        color: isLocked ? AppTheme.textMuted : AppTheme.skyBlue,
+                        size: 18,
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
           );
 
     return Container(
@@ -1513,13 +1528,7 @@ class _TransportFormScreenState extends State<TransportFormScreen> {
             onChanged: (val) => setState(() => _historySearchQuery = val.trim()),
           ),
           const SizedBox(height: 12),
-          if (isTabletSplit && filteredHistory.isNotEmpty)
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 680),
-              child: listWidget,
-            )
-          else
-            listWidget,
+          listWidget,
         ],
       ),
     );

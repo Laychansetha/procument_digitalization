@@ -1,10 +1,9 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
 import '../../config/app_config.dart';
 import '../../config/theme.dart';
 import '../../database/app_database.dart';
-import '../../database/config_dao.dart';
+import '../../services/api_service.dart';
 import '../../services/auth_service.dart';
 import '../home_dashboard.dart';
 
@@ -40,28 +39,33 @@ class _LoginScreenState extends State<LoginScreen> {
       _errorMessage = '';
     });
 
-    final result = await _authService.login(
-      _usernameController.text,
-      _passwordController.text,
-    );
-
-    if (!mounted) return;
-
-    setState(() {
-      _isLoading = false;
-    });
-
-    if (result.success) {
-      // Trigger background sync and remote config fetch
-      ConfigDao.instance.fetchRemoteConfig();
-      
-      // Navigate to HomeDashboard
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(builder: (_) => const HomeDashboard()),
+    try {
+      final result = await _authService.login(
+        _usernameController.text,
+        _passwordController.text,
       );
-    } else {
+
+      if (!mounted) return;
+
       setState(() {
-        _errorMessage = result.message;
+        _isLoading = false;
+      });
+
+      if (result.success) {
+        // HomeDashboard triggers the single coordinated background config + shared data refresh
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute(builder: (_) => const HomeDashboard()),
+        );
+      } else {
+        setState(() {
+          _errorMessage = result.message;
+        });
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _errorMessage = 'Unexpected login error. Please check your connection and try again.';
       });
     }
   }
@@ -71,12 +75,16 @@ class _LoginScreenState extends State<LoginScreen> {
     bool isTesting = false;
     String testResult = '';
     bool testSuccess = false;
+    bool dialogOpen = true;
 
     showDialog(
       context: context,
       builder: (ctx) {
         return StatefulBuilder(
           builder: (context, setModalState) {
+            void safeSetModalState(VoidCallback fn) {
+              if (dialogOpen) setModalState(fn);
+            }
             return Dialog(
               backgroundColor: AppTheme.cardBackground,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
@@ -208,7 +216,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             onPressed: isTesting
                                 ? null
                                 : () async {
-                                    setModalState(() {
+                                    safeSetModalState(() {
                                       isTesting = true;
                                       testResult = 'Testing connection to server...';
                                       testSuccess = false;
@@ -224,28 +232,28 @@ class _LoginScreenState extends State<LoginScreen> {
 
                                     try {
                                       final uri = Uri.parse('$inputUrl/api/config');
-                                      final res = await http.get(uri).timeout(const Duration(seconds: 8));
+                                      final res = await ApiService.sharedClient.get(uri).timeout(const Duration(seconds: 8));
                                       if (res.statusCode == 200 || res.statusCode == 401) {
-                                        setModalState(() {
+                                        safeSetModalState(() {
                                           isTesting = false;
                                           testSuccess = true;
                                           testResult = '✅ Connected successfully to server at $inputUrl!';
                                         });
                                       } else {
-                                        setModalState(() {
+                                        safeSetModalState(() {
                                           isTesting = false;
                                           testSuccess = false;
                                           testResult = '❌ Server returned HTTP ${res.statusCode}. Check URL.';
                                         });
                                       }
                                     } on SocketException {
-                                      setModalState(() {
+                                      safeSetModalState(() {
                                         isTesting = false;
                                         testSuccess = false;
                                         testResult = '❌ Cannot reach $inputUrl. Check Wi-Fi & Windows Firewall on port 3000.';
                                       });
                                     } catch (e) {
-                                      setModalState(() {
+                                      safeSetModalState(() {
                                         isTesting = false;
                                         testSuccess = false;
                                         testResult = '❌ Connection failed ($e). Check server IP & Wi-Fi.';
@@ -266,16 +274,18 @@ class _LoginScreenState extends State<LoginScreen> {
                         Expanded(
                           child: ElevatedButton.icon(
                             onPressed: () async {
-                              await AppConfig.saveBaseUrl(urlController.text.trim());
                               final navigator = Navigator.of(ctx);
-                              final messenger = ScaffoldMessenger.of(context);
-                              navigator.pop();
-                              messenger.showSnackBar(
-                                SnackBar(
-                                  content: Text('✅ Server URL updated to: ${AppConfig.baseUrl}'),
-                                  backgroundColor: AppTheme.emeraldPrimary,
-                                ),
-                              );
+                              final messenger = ScaffoldMessenger.of(this.context);
+                              await AppConfig.saveBaseUrl(urlController.text.trim());
+                              if (ctx.mounted) navigator.pop();
+                              if (mounted) {
+                                messenger.showSnackBar(
+                                  SnackBar(
+                                    content: Text('✅ Server URL updated to: ${AppConfig.baseUrl}'),
+                                    backgroundColor: AppTheme.emeraldPrimary,
+                                  ),
+                                );
+                              }
                             },
                             icon: const Icon(Icons.save, size: 16, color: Color(0xFF0B0F19)),
                             label: const Text('Save Settings', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF0B0F19))),
@@ -292,16 +302,18 @@ class _LoginScreenState extends State<LoginScreen> {
                       width: double.infinity,
                       child: TextButton.icon(
                         onPressed: () async {
-                          await AppDatabase.instance.clearAllData();
                           final navigator = Navigator.of(ctx);
-                          final messenger = ScaffoldMessenger.of(context);
-                          navigator.pop();
-                          messenger.showSnackBar(
-                            const SnackBar(
-                              content: Text('🧹 Local app database reset! Starts completely empty with 0 records.'),
-                              backgroundColor: AppTheme.amberGold,
-                            ),
-                          );
+                          final messenger = ScaffoldMessenger.of(this.context);
+                          await AppDatabase.instance.clearAllData();
+                          if (ctx.mounted) navigator.pop();
+                          if (mounted) {
+                            messenger.showSnackBar(
+                              const SnackBar(
+                                content: Text('🧹 Local app database reset! Starts completely empty with 0 records.'),
+                                backgroundColor: AppTheme.amberGold,
+                              ),
+                            );
+                          }
                         },
                         icon: const Icon(Icons.delete_sweep, size: 16, color: AppTheme.errorRed),
                         label: const Text('Reset Local App Database (Clear 0 Records)', style: TextStyle(fontSize: 11, color: AppTheme.errorRed)),
@@ -314,7 +326,10 @@ class _LoginScreenState extends State<LoginScreen> {
           },
         );
       },
-    );
+    ).whenComplete(() {
+      dialogOpen = false;
+      urlController.dispose();
+    });
   }
 
   @override

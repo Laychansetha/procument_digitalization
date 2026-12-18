@@ -1,10 +1,10 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
 import '../config/app_config.dart';
 import '../config/theme.dart';
 import '../database/app_database.dart';
 import '../database/config_dao.dart';
+import '../services/api_service.dart';
 import '../services/auth_service.dart';
 import '../services/sync_service.dart';
 import '../utils/app_notification.dart';
@@ -23,6 +23,7 @@ class HomeDashboard extends StatefulWidget {
 
 class _HomeDashboardState extends State<HomeDashboard> {
   int _currentIndex = 0;
+  final Set<int> _mountedTabs = {0};
   int _unsyncedCount = 0;
   bool _isSyncing = false;
   String _syncStatusMessage = '';
@@ -34,13 +35,22 @@ class _HomeDashboardState extends State<HomeDashboard> {
     super.initState();
     _loadUserInfo();
     _loadUnsyncedCount();
-    _initBackgroundRefresh();
     AppDatabase.instance.dbChangeNotifier.addListener(_onDbChanged);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _initBackgroundRefresh();
+      }
+    });
   }
 
   Future<void> _initBackgroundRefresh() async {
-    await ConfigDao.instance.fetchRemoteConfig();
-    await SyncService().downloadSharedFieldRecords();
+    try {
+      await ConfigDao.instance.fetchRemoteConfig();
+      if (!mounted) return;
+      await SyncService().downloadSharedFieldRecords();
+    } catch (e) {
+      debugPrint('⚠️ Background refresh skipped (offline/unstable network): $e');
+    }
   }
 
   void _onDbChanged() {
@@ -56,25 +66,35 @@ class _HomeDashboardState extends State<HomeDashboard> {
   }
 
   Future<void> _loadUserInfo() async {
-    final info = await AuthService.getUserInfo();
-    if (mounted) {
-      setState(() {
-        _userName = info['name'] ?? 'Field Inspector';
-        _userRole = info['role'] ?? 'FIELD';
-      });
+    try {
+      final info = await AuthService.getUserInfo();
+      if (mounted) {
+        setState(() {
+          _userName = info['name'] ?? 'Field Inspector';
+          _userRole = info['role'] ?? 'FIELD';
+        });
+      }
+    } catch (e) {
+      debugPrint('⚠️ Error loading user info: $e');
     }
   }
 
   Future<void> _loadUnsyncedCount() async {
-    final count = await AppDatabase.instance.getUnsyncedCount();
-    if (mounted) {
-      setState(() {
-        _unsyncedCount = count;
-      });
+    try {
+      final count = await AppDatabase.instance.getUnsyncedCount();
+      if (mounted) {
+        setState(() {
+          _unsyncedCount = count;
+        });
+      }
+    } catch (e) {
+      debugPrint('⚠️ Error loading unsynced count: $e');
     }
   }
 
   Future<void> _triggerSync({bool masterOnly = false}) async {
+    if (_isSyncing) return;
+
     setState(() {
       _isSyncing = true;
       _syncStatusMessage = masterOnly
@@ -82,10 +102,48 @@ class _HomeDashboardState extends State<HomeDashboard> {
           : 'Updating Master Config & Syncing Offline Records...';
     });
 
-    await ConfigDao.instance.fetchRemoteConfig();
+    try {
+      await ConfigDao.instance.fetchRemoteConfig(force: true);
 
-    if (masterOnly) {
-      final sharedRes = await SyncService().downloadSharedFieldRecords(
+      if (masterOnly) {
+        final sharedRes = await SyncService().downloadSharedFieldRecords(
+          onProgress: (status) {
+            if (mounted) {
+              setState(() {
+                _syncStatusMessage = status;
+              });
+            }
+          },
+        );
+        final totalShared = sharedRes.specsCount + sharedRes.farmersCount;
+        final finalMsg = sharedRes.hasError
+            ? '⚠️ Partial update — check internet connection and retry.'
+            : (totalShared > 0
+                ? '✅ Master Data & $totalShared shared site record(s) (${sharedRes.specsCount} Specs, ${sharedRes.farmersCount} Farmers) updated.'
+                : '✅ Master Data, Prices & Paddy Specs updated successfully from central server.');
+        if (mounted) {
+          setState(() {
+            _isSyncing = false;
+            _syncStatusMessage = finalMsg;
+          });
+          if (sharedRes.hasError) {
+            AppNotification.showError(context, 'Network issue during update');
+          } else {
+            AppNotification.showSuccess(context, 'Master & Site Data Updated');
+          }
+        }
+        Future.delayed(const Duration(seconds: 4), () {
+          if (mounted && _syncStatusMessage == finalMsg) {
+            setState(() {
+              _syncStatusMessage = '';
+            });
+          }
+        });
+        return;
+      }
+
+      final syncService = SyncService();
+      final result = await syncService.syncAllOfflineRecords(
         onProgress: (status) {
           if (mounted) {
             setState(() {
@@ -94,60 +152,48 @@ class _HomeDashboardState extends State<HomeDashboard> {
           }
         },
       );
-      final totalShared = sharedRes.specsCount + sharedRes.farmersCount;
+
       if (mounted) {
         setState(() {
           _isSyncing = false;
-          _syncStatusMessage = totalShared > 0
-              ? '✅ Master Data & $totalShared shared site record(s) (${sharedRes.specsCount} Specs, ${sharedRes.farmersCount} Farmers) updated.'
-              : '✅ Master Data, Prices & Paddy Specs updated successfully from central server.';
+          _syncStatusMessage = result.message;
         });
-        AppNotification.showSuccess(context, 'Master & Site Data Updated');
       }
+
+      // Auto-dismiss sync status banner after 4 seconds
       Future.delayed(const Duration(seconds: 4), () {
-        if (mounted && _syncStatusMessage.startsWith('✅ Master Data')) {
+        if (mounted && _syncStatusMessage == result.message) {
           setState(() {
             _syncStatusMessage = '';
           });
         }
       });
-      return;
-    }
 
-    final syncService = SyncService();
-    final result = await syncService.syncAllOfflineRecords(
-      onProgress: (status) {
-        if (mounted) {
-          setState(() {
-            _syncStatusMessage = status;
-          });
+      await _loadUnsyncedCount();
+
+      if (mounted) {
+        if (result.syncedCount > 0) {
+          AppNotification.showSuccess(context, 'Synced');
+        } else if (result.errorCount > 0) {
+          AppNotification.showError(context, result.message);
+        } else {
+          AppNotification.showInfo(context, result.message.contains('No') ? 'Master Config & Records Up to Date' : 'Synced');
         }
-      },
-    );
-
-    if (mounted) {
-      setState(() {
-        _isSyncing = false;
-        _syncStatusMessage = result.message;
-      });
-    }
-
-    // Auto-dismiss sync status banner after 4 seconds
-    Future.delayed(const Duration(seconds: 4), () {
-      if (mounted && _syncStatusMessage == result.message) {
-        setState(() {
-          _syncStatusMessage = '';
-        });
       }
-    });
-
-    await _loadUnsyncedCount();
-
-    if (mounted) {
-      if (result.syncedCount > 0) {
-        AppNotification.showSuccess(context, 'Synced');
-      } else {
-        AppNotification.showInfo(context, result.message.contains('No') ? 'Master Config & Records Up to Date' : 'Synced');
+    } catch (e) {
+      debugPrint('⚠️ Unexpected sync error: $e');
+      if (mounted) {
+        setState(() {
+          _isSyncing = false;
+          _syncStatusMessage = '⚠️ Sync interrupted due to network error. Your offline records are safely stored.';
+        });
+        AppNotification.showError(context, 'Sync interrupted — local data preserved');
+      }
+    } finally {
+      if (mounted && _isSyncing) {
+        setState(() {
+          _isSyncing = false;
+        });
       }
     }
   }
@@ -265,12 +311,16 @@ class _HomeDashboardState extends State<HomeDashboard> {
     bool isTesting = false;
     String testResult = '';
     bool testSuccess = false;
+    bool dialogOpen = true;
 
     showDialog(
       context: context,
       builder: (ctx) {
         return StatefulBuilder(
           builder: (context, setModalState) {
+            void safeSetModalState(VoidCallback fn) {
+              if (dialogOpen) setModalState(fn);
+            }
             return Dialog(
               backgroundColor: AppTheme.cardBackground,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
@@ -364,7 +414,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
                             onPressed: isTesting
                                 ? null
                                 : () async {
-                                    setModalState(() {
+                                    safeSetModalState(() {
                                       isTesting = true;
                                       testResult = 'Testing connection to server...';
                                       testSuccess = false;
@@ -380,28 +430,28 @@ class _HomeDashboardState extends State<HomeDashboard> {
 
                                     try {
                                       final uri = Uri.parse('$inputUrl/api/config');
-                                      final res = await http.get(uri).timeout(const Duration(seconds: 8));
+                                      final res = await ApiService.sharedClient.get(uri).timeout(const Duration(seconds: 8));
                                       if (res.statusCode == 200 || res.statusCode == 401) {
-                                        setModalState(() {
+                                        safeSetModalState(() {
                                           isTesting = false;
                                           testSuccess = true;
                                           testResult = '✅ Connected successfully to server at $inputUrl!';
                                         });
                                       } else {
-                                        setModalState(() {
+                                        safeSetModalState(() {
                                           isTesting = false;
                                           testSuccess = false;
                                           testResult = '❌ Server returned HTTP ${res.statusCode}. Check URL.';
                                         });
                                       }
                                     } on SocketException {
-                                      setModalState(() {
+                                      safeSetModalState(() {
                                         isTesting = false;
                                         testSuccess = false;
                                         testResult = '❌ Cannot reach $inputUrl. Check Wi-Fi & Windows Firewall on port 3000.';
                                       });
                                     } catch (e) {
-                                      setModalState(() {
+                                      safeSetModalState(() {
                                         isTesting = false;
                                         testSuccess = false;
                                         testResult = '❌ Connection failed ($e). Check server IP & Wi-Fi.';
@@ -422,10 +472,14 @@ class _HomeDashboardState extends State<HomeDashboard> {
                         Expanded(
                           child: ElevatedButton.icon(
                             onPressed: () async {
+                              final navigator = Navigator.of(ctx);
+                              final messenger = ScaffoldMessenger.of(this.context);
                               await AppConfig.saveBaseUrl(urlController.text.trim());
+                              if (ctx.mounted) {
+                                navigator.pop();
+                              }
                               if (mounted) {
-                                Navigator.pop(ctx);
-                                ScaffoldMessenger.of(context).showSnackBar(
+                                messenger.showSnackBar(
                                   SnackBar(
                                     content: Text('✅ Server URL updated to: ${AppConfig.baseUrl}'),
                                     backgroundColor: AppTheme.emeraldPrimary,
@@ -491,7 +545,10 @@ class _HomeDashboardState extends State<HomeDashboard> {
           },
         );
       },
-    );
+    ).whenComplete(() {
+      dialogOpen = false;
+      urlController.dispose();
+    });
   }
 
   final List<Widget> _tabs = [
@@ -637,7 +694,10 @@ class _HomeDashboardState extends State<HomeDashboard> {
           Expanded(
             child: IndexedStack(
               index: _currentIndex,
-              children: _tabs,
+              children: List<Widget>.generate(
+                _tabs.length,
+                (i) => _mountedTabs.contains(i) ? _tabs[i] : const SizedBox.shrink(),
+              ),
             ),
           ),
         ],
@@ -646,6 +706,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
         currentIndex: _currentIndex,
         onTap: (index) {
           setState(() {
+            _mountedTabs.add(index);
             _currentIndex = index;
           });
         },

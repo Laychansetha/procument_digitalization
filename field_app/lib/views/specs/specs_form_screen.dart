@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
@@ -7,6 +8,7 @@ import '../../database/config_dao.dart';
 import '../../models/specs_record.dart';
 import '../../services/auth_service.dart';
 import '../../utils/app_notification.dart';
+import '../../utils/safe_parse.dart';
 import '../../widgets/searchable_village_select.dart';
 
 class SpecsFormScreen extends StatefulWidget {
@@ -26,6 +28,7 @@ class _SpecsFormScreenState extends State<SpecsFormScreen> {
   final _brokenRiceController = TextEditingController();
   final _impurityController = TextEditingController();
   final _searchController = TextEditingController();
+  final _historyScrollController = ScrollController();
 
   final FocusNode _familyCodeFocusNode = FocusNode();
 
@@ -70,23 +73,28 @@ class _SpecsFormScreenState extends State<SpecsFormScreen> {
     _familyCodeFocusNode.dispose();
     _searchController.dispose();
     _impurityController.dispose();
+    _historyScrollController.dispose();
     super.dispose();
   }
 
   Future<void> _loadHistory() async {
-    final list = await AppDatabase.instance.getAllSpecs();
-    final userProvinces = await AuthService.getAssignedProvinceList();
-    final allowedVillages = ConfigDao.instance.getVillagesForProvinces(userProvinces);
+    try {
+      final list = await AppDatabase.instance.getAllSpecs();
+      final userProvinces = await AuthService.getAssignedProvinceList();
+      final allowedVillages = ConfigDao.instance.getVillagesForProvinces(userProvinces);
 
-    final filtered = (userProvinces.isEmpty || userProvinces.length >= 4)
-        ? list
-        : list.where((s) => allowedVillages.contains(s.village)).toList();
+      final filtered = (userProvinces.isEmpty || userProvinces.length >= 4)
+          ? list
+          : list.where((s) => allowedVillages.contains(s.village)).toList();
 
-    if (mounted) {
-      setState(() {
-        _userProvinces = userProvinces;
-        _localHistory = filtered;
-      });
+      if (mounted) {
+        setState(() {
+          _userProvinces = userProvinces;
+          _localHistory = filtered;
+        });
+      }
+    } catch (e) {
+      debugPrint('⚠️ Error loading specs history: $e');
     }
   }
 
@@ -140,27 +148,33 @@ class _SpecsFormScreenState extends State<SpecsFormScreen> {
     final norm = codeVal.trim().toLowerCase();
     if (norm.isEmpty) return;
 
-    final farmers = await AppDatabase.instance.getAllFarmers();
-    final fMatches = farmers.where((f) => f.familyCode.trim().toLowerCase() == norm).toList();
-    if (fMatches.length == 1) {
-      setState(() {
-        if (_farmerNameController.text.trim().isEmpty) {
-          _farmerNameController.text = fMatches.first.farmerName;
-        }
-        _village ??= fMatches.first.village;
-      });
-      return;
-    }
+    try {
+      final farmers = await AppDatabase.instance.getAllFarmers();
+      if (!mounted) return;
+      final fMatches = farmers.where((f) => f.familyCode.trim().toLowerCase() == norm).toList();
+      if (fMatches.length == 1) {
+        setState(() {
+          if (_farmerNameController.text.trim().isEmpty) {
+            _farmerNameController.text = fMatches.first.farmerName;
+          }
+          _village ??= fMatches.first.village;
+        });
+        return;
+      }
 
-    final specs = await AppDatabase.instance.getAllSpecs();
-    final sMatches = specs.where((s) => s.familyCode.trim().toLowerCase() == norm).toList();
-    if (sMatches.length == 1) {
-      setState(() {
-        if (_farmerNameController.text.trim().isEmpty) {
-          _farmerNameController.text = sMatches.first.farmerName;
-        }
-        _village ??= sMatches.first.village;
-      });
+      final specs = await AppDatabase.instance.getAllSpecs();
+      if (!mounted) return;
+      final sMatches = specs.where((s) => s.familyCode.trim().toLowerCase() == norm).toList();
+      if (sMatches.length == 1) {
+        setState(() {
+          if (_farmerNameController.text.trim().isEmpty) {
+            _farmerNameController.text = sMatches.first.farmerName;
+          }
+          _village ??= sMatches.first.village;
+        });
+      }
+    } catch (e) {
+      debugPrint('⚠️ Error auto-filling specs from family code: $e');
     }
   }
 
@@ -176,56 +190,65 @@ class _SpecsFormScreenState extends State<SpecsFormScreen> {
       return;
     }
 
-    // 1. Search Farmer Payment Info with Combined Key (Family Code + Village)
-    final farmers = await AppDatabase.instance.getAllFarmers();
-    final matchingFarmers = farmers.where((f) {
-      final codeMatch = queryCode.isNotEmpty && f.familyCode.toLowerCase() == queryCode;
-      final nameMatch = queryName.isNotEmpty && f.farmerName.toLowerCase().contains(queryName);
-      final villageMatch = currentVillage == null || currentVillage.isEmpty || f.village.toLowerCase() == currentVillage;
-      return (codeMatch || nameMatch) && villageMatch;
-    }).toList();
+    try {
+      // 1. Search Farmer Payment Info with Combined Key (Family Code + Village)
+      final farmers = await AppDatabase.instance.getAllFarmers();
+      if (!mounted) return;
+      final matchingFarmers = farmers.where((f) {
+        final codeMatch = queryCode.isNotEmpty && f.familyCode.toLowerCase() == queryCode;
+        final nameMatch = queryName.isNotEmpty && f.farmerName.toLowerCase().contains(queryName);
+        final villageMatch = currentVillage == null || currentVillage.isEmpty || f.village.toLowerCase() == currentVillage;
+        return (codeMatch || nameMatch) && villageMatch;
+      }).toList();
 
-    if (matchingFarmers.isNotEmpty) {
-      if (matchingFarmers.length == 1) {
-        final f = matchingFarmers.first;
-        setState(() {
-          _familyCodeController.text = f.familyCode;
-          _farmerNameController.text = f.farmerName;
-          _village = f.village;
-        });
-        if (mounted) AppNotification.showSuccess(context, 'Farmer Loaded');
-      } else {
-        _showFarmerSelectionDialog(matchingFarmers.map((f) => {'code': f.familyCode, 'name': f.farmerName, 'village': f.village}).toList());
+      if (matchingFarmers.isNotEmpty) {
+        if (matchingFarmers.length == 1) {
+          final f = matchingFarmers.first;
+          setState(() {
+            _familyCodeController.text = f.familyCode;
+            _farmerNameController.text = f.farmerName;
+            _village = f.village;
+          });
+          if (mounted) AppNotification.showSuccess(context, 'Farmer Loaded');
+        } else {
+          _showFarmerSelectionDialog(matchingFarmers.map((f) => {'code': f.familyCode, 'name': f.farmerName, 'village': f.village}).toList());
+        }
+        return;
       }
-      return;
-    }
 
-    // 2. Search Purchase Records Database with Combined Key (Family Code + Village)
-    final purchases = await AppDatabase.instance.getAllPurchases();
-    final matchingPurchases = purchases.where((p) {
-      final codeMatch = queryCode.isNotEmpty && p.familyCode.toLowerCase() == queryCode;
-      final nameMatch = queryName.isNotEmpty && p.farmerName.toLowerCase().contains(queryName);
-      final villageMatch = currentVillage == null || currentVillage.isEmpty || p.village.toLowerCase() == currentVillage;
-      return (codeMatch || nameMatch) && villageMatch;
-    }).toList();
+      // 2. Search Purchase Records Database with Combined Key (Family Code + Village)
+      final purchases = await AppDatabase.instance.getAllPurchases();
+      if (!mounted) return;
+      final matchingPurchases = purchases.where((p) {
+        final codeMatch = queryCode.isNotEmpty && p.familyCode.toLowerCase() == queryCode;
+        final nameMatch = queryName.isNotEmpty && p.farmerName.toLowerCase().contains(queryName);
+        final villageMatch = currentVillage == null || currentVillage.isEmpty || p.village.toLowerCase() == currentVillage;
+        return (codeMatch || nameMatch) && villageMatch;
+      }).toList();
 
-    if (matchingPurchases.isNotEmpty) {
-      if (matchingPurchases.length == 1) {
-        final p = matchingPurchases.first;
-        setState(() {
-          _familyCodeController.text = p.familyCode;
-          _farmerNameController.text = p.farmerName;
-          _village = p.village;
-        });
-        if (mounted) AppNotification.showSuccess(context, 'Farmer Loaded');
-      } else {
-        _showFarmerSelectionDialog(matchingPurchases.map((p) => {'code': p.familyCode, 'name': p.farmerName, 'village': p.village}).toList());
+      if (matchingPurchases.isNotEmpty) {
+        if (matchingPurchases.length == 1) {
+          final p = matchingPurchases.first;
+          setState(() {
+            _familyCodeController.text = p.familyCode;
+            _farmerNameController.text = p.farmerName;
+            _village = p.village;
+          });
+          if (mounted) AppNotification.showSuccess(context, 'Farmer Loaded');
+        } else {
+          _showFarmerSelectionDialog(matchingPurchases.map((p) => {'code': p.familyCode, 'name': p.farmerName, 'village': p.village}).toList());
+        }
+        return;
       }
-      return;
-    }
 
-    if (mounted) {
-      AppNotification.showInfo(context, 'No Match Found');
+      if (mounted) {
+        AppNotification.showInfo(context, 'No Match Found');
+      }
+    } catch (e) {
+      debugPrint('⚠️ Error searching farmer profiles: $e');
+      if (mounted) {
+        AppNotification.showError(context, 'Unable to search local records right now.');
+      }
     }
   }
 
@@ -313,13 +336,13 @@ class _SpecsFormScreenState extends State<SpecsFormScreen> {
 
     final basePrice = preserveHistoricalPrice
         ? _editingOriginalRecord!.basePrice
-        : (match!['basePrice'] as num).toDouble();
+        : SafeParse.toDouble(match?['basePrice']);
     const organicBonus = 0.0;
     final finalPrice = preserveHistoricalPrice
         ? _editingOriginalRecord!.finalPrice
         : basePrice;
-    final maxM = (match?['maxMoisture'] as num?)?.toDouble() ?? 15.5;
-    final maxF = (match?['maxForeignMatter'] as num?)?.toDouble() ?? 8.0;
+    final maxM = SafeParse.toDouble(match?['maxMoisture'], 15.5);
+    final maxF = SafeParse.toDouble(match?['maxForeignMatter'], 8.0);
     final isValid = moisture <= maxM && foreignMatter <= maxF;
 
     final normCode = _familyCodeController.text.trim().toUpperCase();
@@ -363,81 +386,96 @@ class _SpecsFormScreenState extends State<SpecsFormScreen> {
       syncError: null,
     );
 
-    await AppDatabase.instance.insertSpecs(record);
+    try {
+      await AppDatabase.instance.insertSpecs(record);
 
-    if (mounted) {
-      AppNotification.showSuccess(context, _editingId != null ? 'Updated' : 'Saved');
+      if (mounted) {
+        AppNotification.showSuccess(context, _editingId != null ? 'Updated' : 'Saved');
+        _resetForm();
+      }
+      await _loadHistory();
+    } catch (e) {
+      debugPrint('⚠️ Error saving specs record: $e');
+      if (mounted) {
+        AppNotification.showError(context, 'Failed to save specs record: $e');
+      }
     }
-
-    _resetForm();
-    await _loadHistory();
   }
 
   Future<void> _editRecord(SpecsRecord item) async {
-    final purchases = await AppDatabase.instance.getAllPurchases();
-    final isUsedInDispatchedPurchase = purchases.any((p) =>
-        (p.specsRecordId == item.id || (item.serverRecordId != null && p.specsRecordId == item.serverRecordId)) &&
-        (p.status != 'PENDING' || p.transportRecordId != null));
-    if (isUsedInDispatchedPurchase) {
-      if (mounted) {
+    try {
+      final purchases = await AppDatabase.instance.getAllPurchases();
+      if (!mounted) return;
+      final isUsedInDispatchedPurchase = purchases.any((p) =>
+          (p.specsRecordId == item.id || (item.serverRecordId != null && p.specsRecordId == item.serverRecordId)) &&
+          (p.status != 'PENDING' || p.transportRecordId != null));
+      if (isUsedInDispatchedPurchase) {
         _showAlertDialog('Locked Record', 'This Specs Record cannot be edited because its linked purchase has already been assigned to transport or dispatched.');
+        return;
       }
-      return;
+
+      setState(() {
+        _editingId = item.id;
+        _editingServerRecordId = item.serverRecordId;
+        _editingOriginalRecord = item;
+        _familyCodeController.text = item.familyCode;
+        _farmerNameController.text = item.farmerName;
+        _village = item.village;
+        _paddyType = item.paddyType;
+        _selectedGrade = item.selectedGrade;
+        _isOrganic = item.isOrganic;
+        _moistureController.text = item.moisture.toString();
+        _foreignMatterController.text = item.foreignMatter.toString();
+        _wholeGrainController.text = item.wholeGrain != null ? item.wholeGrain.toString() : '';
+        _brokenRiceController.text = item.brokenRice != null ? item.brokenRice.toString() : '';
+        _impurityController.text = item.impurity != null ? item.impurity.toString() : '';
+      });
+
+      _familyCodeFocusNode.requestFocus();
+    } catch (e) {
+      debugPrint('⚠️ Error editing specs record: $e');
     }
-
-    setState(() {
-      _editingId = item.id;
-      _editingServerRecordId = item.serverRecordId;
-      _editingOriginalRecord = item;
-      _familyCodeController.text = item.familyCode;
-      _farmerNameController.text = item.farmerName;
-      _village = item.village;
-      _paddyType = item.paddyType;
-      _selectedGrade = item.selectedGrade;
-      _isOrganic = item.isOrganic;
-      _moistureController.text = item.moisture.toString();
-      _foreignMatterController.text = item.foreignMatter.toString();
-      _wholeGrainController.text = item.wholeGrain != null ? item.wholeGrain.toString() : '';
-      _brokenRiceController.text = item.brokenRice != null ? item.brokenRice.toString() : '';
-      _impurityController.text = item.impurity != null ? item.impurity.toString() : '';
-    });
-
-    _familyCodeFocusNode.requestFocus();
   }
 
   Future<void> _deleteRecord(SpecsRecord item) async {
-    final purchases = await AppDatabase.instance.getAllPurchases();
-    final isUsedInPurchase = purchases.any((p) =>
-        p.specsRecordId == item.id || (item.serverRecordId != null && p.specsRecordId == item.serverRecordId));
-    if (isUsedInPurchase) {
-      if (mounted) {
+    try {
+      final purchases = await AppDatabase.instance.getAllPurchases();
+      if (!mounted) return;
+      final isUsedInPurchase = purchases.any((p) =>
+          p.specsRecordId == item.id || (item.serverRecordId != null && p.specsRecordId == item.serverRecordId));
+      if (isUsedInPurchase) {
         _showAlertDialog('Locked Record', 'Cannot delete Specs Record. This record is currently linked to an active Purchase Record.');
+        return;
       }
-      return;
-    }
 
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppTheme.cardBackground,
-        title: const Text('Delete Quality Specs', style: TextStyle(color: AppTheme.textWhite)),
-        content: Text('Are you sure you want to delete quality inspection for ${item.familyCode} (${item.farmerName}) in ${item.village}?'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel', style: TextStyle(color: AppTheme.textMuted))),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: AppTheme.errorRed),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Delete', style: TextStyle(color: Colors.white)),
-          ),
-        ],
-      ),
-    );
+      final confirm = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: AppTheme.cardBackground,
+          title: const Text('Delete Quality Specs', style: TextStyle(color: AppTheme.textWhite)),
+          content: Text('Are you sure you want to delete quality inspection for ${item.familyCode} (${item.farmerName}) in ${item.village}?'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel', style: TextStyle(color: AppTheme.textMuted))),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: AppTheme.errorRed),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Delete', style: TextStyle(color: Colors.white)),
+            ),
+          ],
+        ),
+      );
 
-    if (confirm == true) {
-      await AppDatabase.instance.deleteSpecs(item.id);
-      await _loadHistory();
+      if (confirm == true) {
+        await AppDatabase.instance.deleteSpecs(item.id);
+        await _loadHistory();
+        if (mounted) {
+          AppNotification.showSuccess(context, 'Deleted');
+        }
+      }
+    } catch (e) {
+      debugPrint('⚠️ Error deleting specs record: $e');
       if (mounted) {
-        AppNotification.showSuccess(context, 'Deleted');
+        AppNotification.showError(context, 'Failed to delete specs record.');
       }
     }
   }
@@ -686,7 +724,13 @@ class _SpecsFormScreenState extends State<SpecsFormScreen> {
     );
   }
 
-  Widget _buildHistorySection(List<SpecsRecord> filteredHistory) {
+  Widget _buildHistorySection(List<SpecsRecord> filteredHistory, {required bool isTabletLandscape}) {
+    final double maxListHeight = isTabletLandscape ? 580.0 : 440.0;
+    final double listHeight = math.min(
+      math.max(filteredHistory.length * 88.0, 92.0),
+      maxListHeight,
+    );
+
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
@@ -752,67 +796,74 @@ class _SpecsFormScreenState extends State<SpecsFormScreen> {
                     child: Text('No matching quality inspection records found.', style: TextStyle(color: AppTheme.textMuted, fontSize: 12)),
                   ),
                 )
-              : ListView.builder(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  itemCount: filteredHistory.length,
-                  itemBuilder: (context, index) {
-                    final item = filteredHistory[index];
-                    final hasError = item.syncError != null && item.syncError!.isNotEmpty;
-                    return Card(
-                      color: AppTheme.inputBackground,
-                      margin: const EdgeInsets.only(bottom: 8),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        side: BorderSide(color: hasError ? AppTheme.errorRed : AppTheme.borderLight),
-                      ),
-                      child: ListTile(
-                        onTap: () => _showRecordOptionsDialog(item),
-                        title: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Expanded(
-                              child: Text(
-                                '${item.familyCode} · ${item.farmerName}',
-                                style: const TextStyle(fontWeight: FontWeight.w900, color: AppTheme.emeraldLight, fontSize: 13),
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                              decoration: BoxDecoration(
-                                color: hasError
-                                    ? AppTheme.errorRed.withOpacity(0.15)
-                                    : (item.isSynced ? AppTheme.emeraldPrimary.withOpacity(0.15) : AppTheme.amberGold.withOpacity(0.15)),
-                                borderRadius: BorderRadius.circular(6),
-                                border: Border.all(
-                                  color: hasError ? AppTheme.errorRed : (item.isSynced ? AppTheme.emeraldPrimary : AppTheme.amberGold),
+              : SizedBox(
+                  height: listHeight,
+                  child: Scrollbar(
+                    controller: _historyScrollController,
+                    child: ListView.builder(
+                      controller: _historyScrollController,
+                      primary: false,
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      itemCount: filteredHistory.length,
+                      itemBuilder: (context, index) {
+                        final item = filteredHistory[index];
+                        final hasError = item.syncError != null && item.syncError!.isNotEmpty;
+                        return Card(
+                          color: AppTheme.inputBackground,
+                          margin: const EdgeInsets.only(bottom: 8),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            side: BorderSide(color: hasError ? AppTheme.errorRed : AppTheme.borderLight),
+                          ),
+                          child: ListTile(
+                            onTap: () => _showRecordOptionsDialog(item),
+                            title: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    '${item.familyCode} · ${item.farmerName}',
+                                    style: const TextStyle(fontWeight: FontWeight.w900, color: AppTheme.emeraldLight, fontSize: 13),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
                                 ),
-                              ),
-                              child: Text(
-                                hasError ? '⚠️ Error' : (item.isSynced ? '✓ Synced' : '⏳ Offline'),
-                                style: TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.bold,
-                                  color: hasError ? AppTheme.errorRed : (item.isSynced ? AppTheme.emeraldLight : AppTheme.amberGold),
+                                const SizedBox(width: 8),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: hasError
+                                        ? AppTheme.errorRed.withOpacity(0.15)
+                                        : (item.isSynced ? AppTheme.emeraldPrimary.withOpacity(0.15) : AppTheme.amberGold.withOpacity(0.15)),
+                                    borderRadius: BorderRadius.circular(6),
+                                    border: Border.all(
+                                      color: hasError ? AppTheme.errorRed : (item.isSynced ? AppTheme.emeraldPrimary : AppTheme.amberGold),
+                                    ),
+                                  ),
+                                  child: Text(
+                                    hasError ? '⚠️ Error' : (item.isSynced ? '✓ Synced' : '⏳ Offline'),
+                                    style: TextStyle(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.bold,
+                                      color: hasError ? AppTheme.errorRed : (item.isSynced ? AppTheme.emeraldLight : AppTheme.amberGold),
+                                    ),
+                                  ),
                                 ),
-                              ),
+                              ],
                             ),
-                          ],
-                        ),
-                        subtitle: Text(
-                          '${item.village} · ${item.paddyType} (${item.selectedGrade})\nMoisture: ${item.moisture}% · Impurity: ${item.impurity ?? '-'}% · Price: ${NumberFormat('#,###').format(item.finalPrice.toInt())} KHR/kg',
-                          style: const TextStyle(fontSize: 11, color: AppTheme.textMuted),
-                        ),
-                        trailing: const Icon(
-                          Icons.chevron_right,
-                          color: AppTheme.emeraldLight,
-                          size: 18,
-                        ),
-                      ),
-                    );
-                  },
+                            subtitle: Text(
+                              '${item.village} · ${item.paddyType} (${item.selectedGrade})\nMoisture: ${item.moisture}% · Impurity: ${item.impurity ?? '-'}% · Price: ${NumberFormat('#,###').format(item.finalPrice.toInt())} KHR/kg',
+                              style: const TextStyle(fontSize: 11, color: AppTheme.textMuted),
+                            ),
+                            trailing: const Icon(
+                              Icons.chevron_right,
+                              color: AppTheme.emeraldLight,
+                              size: 18,
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
                 ),
         ],
       ),
@@ -844,7 +895,7 @@ class _SpecsFormScreenState extends State<SpecsFormScreen> {
                     children: [
                       Expanded(flex: 6, child: _buildFormCard()),
                       const SizedBox(width: 16),
-                      Expanded(flex: 5, child: _buildHistorySection(filteredHistory)),
+                      Expanded(flex: 5, child: _buildHistorySection(filteredHistory, isTabletLandscape: true)),
                     ],
                   )
                 : Column(
@@ -852,7 +903,7 @@ class _SpecsFormScreenState extends State<SpecsFormScreen> {
                     children: [
                       _buildFormCard(),
                       const SizedBox(height: 20),
-                      _buildHistorySection(filteredHistory),
+                      _buildHistorySection(filteredHistory, isTabletLandscape: false),
                     ],
                   ),
           ),
@@ -1008,7 +1059,7 @@ class _SpecsFormScreenState extends State<SpecsFormScreen> {
                     village: _village,
                   )
                 : null;
-            final price = (spec?['basePrice'] as num?)?.toInt();
+            final price = SafeParse.toNullableDouble(spec?['basePrice'])?.toInt();
             final label = price != null ? '$g (${NumberFormat('#,###').format(price)} KHR/kg)' : g;
             return DropdownMenuItem(
               value: g,

@@ -1,3 +1,5 @@
+import '../utils/safe_parse.dart';
+
 class FarmerProfile {
   final String id;
   final String? serverRecordId;
@@ -55,21 +57,21 @@ class FarmerProfile {
 
   factory FarmerProfile.fromMap(Map<String, dynamic> map) {
     return FarmerProfile(
-      id: map['id'],
-      serverRecordId: map['serverRecordId'],
-      familyCode: map['familyCode'],
-      farmerName: map['farmerName'],
-      village: map['village'],
-      phone: map['phone'],
-      paymentMethod: map['paymentMethod'] ?? 'Bank Transfer',
-      bankName: map['bankName'],
-      accountNumber: map['accountNumber'],
-      accountHolder: map['accountHolder'],
-      relationship: map['relationship'] ?? 'Self',
-      bankDocumentUrl: map['bankDocumentUrl'],
-      createdAt: DateTime.parse(map['createdAt']),
-      isSynced: map['isSynced'] == 1 || map['isSynced'] == true,
-      syncError: map['syncError'],
+      id: map['id']?.toString() ?? '',
+      serverRecordId: map['serverRecordId']?.toString(),
+      familyCode: map['familyCode']?.toString() ?? '',
+      farmerName: map['farmerName']?.toString() ?? '',
+      village: map['village']?.toString() ?? '',
+      phone: map['phone']?.toString(),
+      paymentMethod: map['paymentMethod']?.toString() ?? 'Bank Transfer',
+      bankName: map['bankName']?.toString(),
+      accountNumber: map['accountNumber']?.toString(),
+      accountHolder: map['accountHolder']?.toString(),
+      relationship: map['relationship']?.toString() ?? 'Self',
+      bankDocumentUrl: map['bankDocumentUrl']?.toString(),
+      createdAt: SafeParse.toDateTime(map['createdAt']),
+      isSynced: SafeParse.toBool(map['isSynced']),
+      syncError: map['syncError']?.toString(),
     );
   }
 

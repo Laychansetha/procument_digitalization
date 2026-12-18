@@ -16,12 +16,85 @@ concurrency:
 
 jobs:
   # ─────────────────────────────────────────────────────────────────────────────
+  # JOB 0: Detect Changed Components (Web App vs. Mobile Field App)
+  # Field-App-only pushes run Flutter CI only and skip Lightsail Web deployment.
+  # ─────────────────────────────────────────────────────────────────────────────
+  detect-changes:
+    name: 🔍 Detect Changed Components
+    runs-on: ubuntu-latest
+    outputs:
+      web: ${{ steps.filter.outputs.web }}
+      field_app: ${{ steps.filter.outputs.field_app }}
+
+    steps:
+      - name: 📥 Checkout code (with history for diff)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 🔎 Classify changed files
+        id: filter
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "Manual dispatch — enabling both Web App and Field App checks."
+            echo "web=true" >> "$GITHUB_OUTPUT"
+            echo "field_app=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            BASE_SHA="${{ github.event.pull_request.base.sha }}"
+          else
+            BASE_SHA="${{ github.event.before }}"
+          fi
+
+          if [ -z "$BASE_SHA" ] || [ "$BASE_SHA" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
+            echo "Base commit unavailable — defaulting to full Web + Field App CI."
+            echo "web=true" >> "$GITHUB_OUTPUT"
+            echo "field_app=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          CHANGED_FILES=$(git diff --name-only "$BASE_SHA" "${{ github.sha }}")
+          echo "Changed files:"
+          echo "$CHANGED_FILES"
+
+          WEB_CHANGED=false
+          FIELD_CHANGED=false
+
+          while IFS= read -r file; do
+            [ -z "$file" ] && continue
+            case "$file" in
+              .github/workflows/*)
+                WEB_CHANGED=true
+                FIELD_CHANGED=true
+                ;;
+              field_app/*)
+                FIELD_CHANGED=true
+                ;;
+              *.md)
+                # Documentation-only edits do not require server rebuild or deploy
+                ;;
+              *)
+                WEB_CHANGED=true
+                ;;
+            esac
+          done <<< "$CHANGED_FILES"
+
+          echo "Classified -> web=$WEB_CHANGED, field_app=$FIELD_CHANGED"
+          echo "web=$WEB_CHANGED" >> "$GITHUB_OUTPUT"
+          echo "field_app=$FIELD_CHANGED" >> "$GITHUB_OUTPUT"
+
+  # ─────────────────────────────────────────────────────────────────────────────
   # JOB 1: Web App CI — Prisma Validation, TypeCheck, ESLint & Production Build
-  # Runs on every Pull Request and every push to main.
+  # Runs only when Web App / Backend / Prisma / Deploy files change (or manual dispatch).
   # ─────────────────────────────────────────────────────────────────────────────
   ci-web:
     name: ✅ Web App CI (TypeCheck, Lint & Build)
     runs-on: ubuntu-latest
+    needs: [detect-changes]
+    if: needs.detect-changes.outputs.web == 'true'
 
     steps:
       - name: 📥 Checkout code
@@ -58,11 +131,13 @@ jobs:
 
   # ─────────────────────────────────────────────────────────────────────────────
   # JOB 2: Field App CI — Flutter Static Analysis & Unit/Widget Tests
-  # Runs on every Pull Request and every push to main.
+  # Runs when field_app/ changes (or manual dispatch). APKs are built locally.
   # ─────────────────────────────────────────────────────────────────────────────
   ci-field-app:
     name: 📱 Field App CI (Flutter Analyze & Tests)
     runs-on: ubuntu-latest
+    needs: [detect-changes]
+    if: needs.detect-changes.outputs.field_app == 'true'
 
     defaults:
       run:
@@ -88,15 +163,22 @@ jobs:
         run: flutter test
 
   # ─────────────────────────────────────────────────────────────────────────────
-  # JOB 3: Production Deploy — Amazon Lightsail VPS
-  # Runs ONLY on main (after both CI jobs pass) AND waits for 1-click manual
-  # approval configured in GitHub Settings → Environments → production.
+  # JOB 3: Production Deploy — Amazon Lightsail VPS (Web App Only)
+  # Runs ONLY on main when Web App / Backend files changed (never on field_app-only pushes)
+  # and waits for 1-click manual approval configured in GitHub Settings → Environments → production.
   # ─────────────────────────────────────────────────────────────────────────────
   deploy:
     name: 🚢 Deploy to Lightsail Production
     runs-on: ubuntu-latest
-    needs: [ci-web, ci-field-app]
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    needs: [detect-changes, ci-web, ci-field-app]
+    if: >-
+      always() &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      needs.detect-changes.result == 'success' &&
+      needs.detect-changes.outputs.web == 'true' &&
+      needs.ci-web.result == 'success' &&
+      (needs.ci-field-app.result == 'success' || needs.ci-field-app.result == 'skipped')
 
     environment:
       name: production

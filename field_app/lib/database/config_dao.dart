@@ -1,8 +1,8 @@
-import 'dart:convert';
 import 'package:flutter/foundation.dart';
-import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import '../config/app_config.dart';
+import '../services/api_service.dart';
+import '../utils/safe_parse.dart';
 
 class ConfigDao {
   static final ConfigDao instance = ConfigDao._init();
@@ -15,6 +15,8 @@ class ConfigDao {
   static const String pricingRegion2 = 'Stung Treng and Ratanakiri';
 
   final ValueNotifier<int> configChangeNotifier = ValueNotifier<int>(0);
+  Future<void>? _inFlightFetch;
+  DateTime? _lastSuccessfulFetch;
 
   double _seedInterestRate = 1.10;
   double _scaleTolerancePercent = 1.5;
@@ -337,8 +339,8 @@ class ConfigDao {
     final specs = getSpecsForUser(assignedProvinces: assignedProvinces, village: village);
     for (final s in specs) {
       if (s['variety'] == category && (grade == null || s['grade'] == grade)) {
-        final p = s['basePrice'];
-        if (p is num) return p.toDouble();
+        final p = SafeParse.toNullableDouble(s['basePrice']);
+        if (p != null) return p;
       }
     }
     return null;
@@ -375,17 +377,42 @@ class ConfigDao {
       _lastSyncedAt = prefs.getString(_kLastSyncedAtKey);
       final cachedJson = prefs.getString(_kCachedConfigKey);
       if (cachedJson != null && cachedJson.isNotEmpty) {
-        final data = jsonDecode(cachedJson);
-        _applyConfigData(data);
-        debugPrint('📦 Master Configuration loaded from local cache (Last Synced: $_lastSyncedAt).');
+        final data = SafeParse.tryJsonDecode(cachedJson);
+        if (data is Map) {
+          _applyConfigData(Map<String, dynamic>.from(data));
+          debugPrint('📦 Master Configuration loaded from local cache (Last Synced: $_lastSyncedAt).');
+        }
       }
     } catch (e) {
       debugPrint('⚠️ Error loading local config cache: $e');
     }
   }
 
-  /// Automatically check server for master configuration updates on startup
-  Future<void> fetchRemoteConfig() async {
+  /// Automatically check server for master configuration updates.
+  /// Deduplicates concurrent calls and throttles redundant back-to-back startup fetches
+  /// unless `force: true` is explicitly passed (e.g., manual sync).
+  Future<void> fetchRemoteConfig({bool force = false}) async {
+    if (_inFlightFetch != null) {
+      return _inFlightFetch!;
+    }
+    if (!force &&
+        _lastSuccessfulFetch != null &&
+        DateTime.now().difference(_lastSuccessfulFetch!) < const Duration(seconds: 20)) {
+      return;
+    }
+
+    final future = _doFetchRemoteConfig();
+    _inFlightFetch = future;
+    try {
+      await future;
+    } finally {
+      if (identical(_inFlightFetch, future)) {
+        _inFlightFetch = null;
+      }
+    }
+  }
+
+  Future<void> _doFetchRemoteConfig() async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final userId = prefs.getString('app_user_id') ?? '';
@@ -397,14 +424,21 @@ class ConfigDao {
       };
       final uri = Uri.parse('${AppConfig.baseUrl}/api/config').replace(queryParameters: queryParams);
       debugPrint('🔄 Fetching remote master config from: $uri');
-      final response = await http.get(uri).timeout(const Duration(seconds: 10));
+      final response = await ApiService.sharedClient
+          .get(uri)
+          .timeout(const Duration(seconds: 10));
 
       if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        _applyConfigData(data);
+        final data = SafeParse.tryJsonDecode(response.body);
+        if (data is! Map) {
+          debugPrint('⚠️ Ignoring non-JSON config response (e.g. captive portal/proxy HTML).');
+          return;
+        }
+        _applyConfigData(Map<String, dynamic>.from(data));
 
         final nowIso = DateTime.now().toIso8601String();
         _lastSyncedAt = nowIso;
+        _lastSuccessfulFetch = DateTime.now();
 
         // Save downloaded master configuration to local cache for offline availability
         await prefs.setString(_kCachedConfigKey, response.body);
@@ -419,13 +453,13 @@ class ConfigDao {
   }
 
   void _applyConfigData(Map<String, dynamic> data) {
-    if (data['settings'] != null) {
-      final s = data['settings'];
+    if (data['settings'] is Map) {
+      final s = Map<String, dynamic>.from(data['settings'] as Map);
       if (s['seedInterestRate'] != null) {
-        _seedInterestRate = (s['seedInterestRate'] as num).toDouble();
+        _seedInterestRate = SafeParse.toDouble(s['seedInterestRate'], _seedInterestRate);
       }
       if (s['scaleTolerancePercent'] != null) {
-        _scaleTolerancePercent = (s['scaleTolerancePercent'] as num).toDouble();
+        _scaleTolerancePercent = SafeParse.toDouble(s['scaleTolerancePercent'], _scaleTolerancePercent);
       }
     }
 
@@ -480,7 +514,10 @@ class ConfigDao {
     }
 
     if (data['fleet'] != null && data['fleet'] is List) {
-      _fleet = (data['fleet'] as List).map((e) => Map<String, dynamic>.from(e)).toList();
+      _fleet = (data['fleet'] as List)
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
     }
 
     if (data['pricingRegion'] != null) {
@@ -490,7 +527,7 @@ class ConfigDao {
     final rawAllSpecs = data['allPaddySpecs'];
     final rawSpecs = data['paddySpecs'];
     if (rawAllSpecs != null && rawAllSpecs is List && rawAllSpecs.isNotEmpty) {
-      _allPaddySpecs = rawAllSpecs.map((e) {
+      _allPaddySpecs = rawAllSpecs.whereType<Map>().map((e) {
         final m = Map<String, dynamic>.from(e);
         m['region'] = normalizePricingRegion(m['region']?.toString()) ?? pricingRegion1;
         return m;
@@ -498,7 +535,7 @@ class ConfigDao {
     }
 
     if (rawSpecs != null && rawSpecs is List && rawSpecs.isNotEmpty) {
-      _paddySpecs = rawSpecs.map((e) {
+      _paddySpecs = rawSpecs.whereType<Map>().map((e) {
         final m = Map<String, dynamic>.from(e);
         m['region'] = normalizePricingRegion(m['region']?.toString()) ?? _activePricingRegion ?? pricingRegion1;
         return m;
@@ -530,6 +567,7 @@ class ConfigDao {
       final warehouses = <String>{...canonicalDestinationWarehouses};
 
       for (var loc in data['locations']) {
+        if (loc is! Map) continue;
         final name = loc['name']?.toString();
         final type = loc['type']?.toString();
         if (name != null && name.trim().isNotEmpty) {
