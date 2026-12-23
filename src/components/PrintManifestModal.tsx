@@ -219,11 +219,13 @@ export default function PrintManifestModal({
 
             <div className="grid grid-cols-2 gap-8 pt-4 border-t border-slate-300 text-center">
               <div className="flex flex-col items-center">
-                <p className="font-bold text-slate-800 text-xs mb-2">Loading Staff</p>
-                <div className="w-full h-20" />
+                <p className="font-bold text-slate-800 text-xs mb-1.5">Loading Staff</p>
+                <div className="w-full h-[84px] py-1 flex items-center justify-center">
+                  <p className="text-xl font-bold text-slate-900 tracking-wide">
+                    {transport.fieldStaffName || 'Field Inspector'}
+                  </p>
+                </div>
                 <div className="w-full border-b border-slate-400 my-1" />
-                <p className="text-[11px] text-slate-600 font-bold">{transport.fieldStaffName || 'Field Inspector'}</p>
-                <p className="text-[10px] text-slate-400 italic">Signature & Date</p>
               </div>
 
               <div className="flex flex-col items-center">
@@ -235,7 +237,6 @@ export default function PrintManifestModal({
                 </div>
                 <div className="w-full border-b border-slate-400 my-1" />
                 <p className="text-[11px] text-slate-600 font-bold">{transport.driverName}</p>
-                <p className="text-[10px] text-slate-400 italic">Signature & Date</p>
               </div>
             </div>
           </div>
@@ -332,11 +333,13 @@ export default function PrintManifestModal({
 
         <div className="grid grid-cols-2 gap-8 pt-6 border-t-2 border-slate-300 text-center avoid-break">
           <div className="flex flex-col items-center">
-            <p className="font-bold text-slate-800 text-xs mb-2">Loading Staff</p>
-            <div className="w-full h-20" />
+            <p className="font-bold text-slate-800 text-xs mb-1.5">Loading Staff</p>
+            <div className="w-full h-[84px] py-1 flex items-center justify-center">
+              <p className="text-xl font-bold text-slate-900 tracking-wide">
+                {transport.fieldStaffName || 'Field Inspector'}
+              </p>
+            </div>
             <div className="w-full border-b border-slate-400 my-1" />
-            <p className="text-[11px] text-slate-700 font-bold">{transport.fieldStaffName || 'Field Inspector'}</p>
-            <p className="text-[10px] text-slate-500 italic">Signature & Date</p>
           </div>
 
           <div className="flex flex-col items-center">
@@ -350,7 +353,6 @@ export default function PrintManifestModal({
             </div>
             <div className="w-full border-b border-slate-400 my-1" />
             <p className="text-[11px] text-slate-700 font-bold">{transport.driverName}</p>
-            <p className="text-[10px] text-slate-500 italic">Signature & Date</p>
           </div>
         </div>
       </div>
