@@ -6,7 +6,7 @@ import { getReportTranslation } from '@/lib/report-translations';
 import { formatTransportId } from '@/lib/transport-id';
 import { formatPurchaseId } from '@/lib/purchase-id';
 import { getWarehouseDisplay } from '@/lib/warehouse-config';
-import { formatDateTimeDDMMYYYY } from '@/lib/date-format';
+import { formatDateDDMMYYYY, formatDateTimeDDMMYYYY } from '@/lib/date-format';
 import { resolveGooName, type VillageProvinceRef } from '@/lib/goo-config';
 import PrintableSignature, { convertSignatureToDarkInk } from '@/components/PrintableSignature';
 
@@ -226,6 +226,7 @@ export default function PrintManifestModal({
                   </p>
                 </div>
                 <div className="w-full border-b border-slate-400 my-1" />
+                <p className="text-[10px] text-slate-500">{formatDateDDMMYYYY(transport.createdAt)}</p>
               </div>
 
               <div className="flex flex-col items-center">
@@ -237,6 +238,7 @@ export default function PrintManifestModal({
                 </div>
                 <div className="w-full border-b border-slate-400 my-1" />
                 <p className="text-[11px] text-slate-600 font-bold">{transport.driverName}</p>
+                <p className="text-[10px] text-slate-500">{formatDateDDMMYYYY(transport.createdAt)}</p>
               </div>
             </div>
           </div>
@@ -340,6 +342,7 @@ export default function PrintManifestModal({
               </p>
             </div>
             <div className="w-full border-b border-slate-400 my-1" />
+            <p className="text-[10px] text-slate-500">{formatDateDDMMYYYY(transport.createdAt)}</p>
           </div>
 
           <div className="flex flex-col items-center">
@@ -353,6 +356,7 @@ export default function PrintManifestModal({
             </div>
             <div className="w-full border-b border-slate-400 my-1" />
             <p className="text-[11px] text-slate-700 font-bold">{transport.driverName}</p>
+            <p className="text-[10px] text-slate-500">{formatDateDDMMYYYY(transport.createdAt)}</p>
           </div>
         </div>
       </div>
